@@ -22,6 +22,7 @@ import (
 	"github.com/ipelmar/bonafile/internal/ipfs"
 	"github.com/ipelmar/bonafile/internal/localapi"
 	"github.com/ipelmar/bonafile/internal/project"
+	"github.com/ipelmar/bonafile/internal/services"
 )
 
 const version = "0.2.0"
@@ -88,37 +89,20 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		if len(commandArgs) == 0 {
 			return serve(ctx, *listen, *state, *web, splitOrigins(*webOrigins), *timeout, store, stderr)
 		}
-		if len(commandArgs) == 1 {
-			var action string
-			switch commandArgs[0] {
-			case "--background":
-				action = "start"
-			case "--stop":
-				action = "stop"
-			case "--status":
-				action = "status"
-			}
-			if action != "" {
-				return runClient([]string{action}, endpoint, *listen, *state, *web, timeout.String(), *webOrigins, stdout)
-			}
-		}
-		return errors.New("usage: bonafile serve [--background|--stop|--status]")
-	}
-	if command == "client" {
-		return runClient(commandArgs, endpoint, *listen, *state, *web, timeout.String(), *webOrigins, stdout)
-	}
-	if command == "web" {
-		operationContext, cancel := context.WithTimeout(ctx, *timeout)
-		defer cancel()
-		return runWeb(operationContext, commandArgs, *web, store, stdout)
+		return errors.New("serve does not accept arguments; use `bonafile services` for background services")
 	}
 	if command == "ipfs" {
-		operationContext, cancel := context.WithTimeout(ctx, *timeout)
-		defer cancel()
-		if len(commandArgs) > 0 && commandArgs[0] == "seed" {
-			return runSeed(operationContext, commandArgs[1:], endpoint, store, stdout)
+		return runIPFS(ctx, commandArgs, *timeout, store, stdout, stderr)
+	}
+	if command == "services" {
+		controller, err := services.New(services.Options{
+			Endpoint: endpoint, ListenAddress: *listen, Projects: *state,
+			WebDirectory: *web, WebOrigins: splitOrigins(*webOrigins), Timeout: *timeout,
+		}, store)
+		if err != nil {
+			return err
 		}
-		return runIPFS(operationContext, commandArgs, *timeout, store, stdout, stderr)
+		return runServicesMenu(ctx, *timeout, controller, os.Stdin, stdout)
 	}
 	service, err := project.New(*state, store)
 	if err != nil {
@@ -193,11 +177,8 @@ Usage:
   bonafile [global flags] <command> [arguments]
 
 Commands:
-  serve                    Start the local API and web client
-  client start|stop|status Manage the local client in the background
-  ipfs seed on|off|status  Start or stop local Kubo content seeding
-  web publish [build-dir]  Publish the built web app to IPFS
-  web support on|off|status Pin or unpin the published web app
+  services                 Choose background services for projects and the web app
+  serve                    Start the local API and web app in the foreground
   init <project> <folder>  Track an existing folder and store its base snapshot
   status [project]         Show staged, unstaged, and local commits
   stage [project] [paths…] Stage selected paths (use --all to stage everything)
@@ -214,7 +195,7 @@ Global flags (must precede the command):
   --timeout DURATION       Operation timeout (default 5m)
   --listen ADDRESS         Web server address (default 127.0.0.1:8000)
   --web DIR                Web build directory (default internal/webapp/build)
-  --web-origins ORIGINS    Comma-separated IPFS site origins allowed to use the local API
+  --web-origins ORIGINS    IPFS site origins allowed to use the local API
 
 Run 'bonafile <command> --help' for command-specific options.`)
 }

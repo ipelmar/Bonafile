@@ -39,12 +39,25 @@ func New(storage Storage) (*Service, error) {
 }
 
 func (s *Service) Publish(ctx context.Context, directory string) (string, error) {
+	previous, err := s.load()
+	if err != nil {
+		return "", err
+	}
 	cid, err := s.storage.AddWebDirectory(ctx, directory)
 	if err != nil {
 		return "", err
 	}
 	if err := s.save(state{CID: cid}); err != nil {
 		return "", fmt.Errorf("web app was pinned as %s but its CID could not be saved: %w", cid, err)
+	}
+	if previous.CID != "" && previous.CID != cid {
+		if pinned, err := s.storage.IsPinned(ctx, previous.CID); err != nil {
+			return cid, fmt.Errorf("published %s but could not check the previous web app pin: %w", cid, err)
+		} else if pinned {
+			if err := s.storage.Unpin(ctx, previous.CID); err != nil {
+				return cid, fmt.Errorf("published %s but could not remove the previous web app pin: %w", cid, err)
+			}
+		}
 	}
 	return cid, nil
 }
@@ -76,15 +89,23 @@ func (s *Service) Support(ctx context.Context, enabled bool) (string, error) {
 }
 
 func (s *Service) Status(ctx context.Context) (string, bool, error) {
-	current, err := s.load()
+	cid, err := s.CurrentCID()
 	if err != nil {
 		return "", false, err
 	}
-	if current.CID == "" {
+	if cid == "" {
 		return "", false, nil
 	}
-	pinned, err := s.storage.IsPinned(ctx, current.CID)
-	return current.CID, pinned, err
+	pinned, err := s.storage.IsPinned(ctx, cid)
+	return cid, pinned, err
+}
+
+func (s *Service) CurrentCID() (string, error) {
+	current, err := s.load()
+	if err != nil {
+		return "", err
+	}
+	return current.CID, nil
 }
 
 func (s *Service) load() (state, error) {
