@@ -6,7 +6,7 @@
 
 Bonafile is an open-source, blockchain-based alternative to GitHub, built around peer-to-peer collaboration and censorship-resistant project history. Project snapshots and patches live on IPFS, while smart contracts coordinate shared history, branches, merges, and community review. The goal is to make code hosting more open and resilient by removing dependence on a single centralized platform.
 
-Bonafile is still in development. Its current design uses a local Go client and service, a React wallet interface, IPFS storage, and Solidity contracts. The repository contains the client, web app, and contract source; the existing Decommit contract interface is retained where applicable.
+Bonafile is still in development. It combines a local Go client, React wallet interface, IPFS storage, and Solidity contracts. Existing deployed contract interfaces remain compatible.
 
 ## Current features
 
@@ -32,7 +32,9 @@ Requirements: Linux, Bash, Go 1.25.7+, Node.js 22+, npm, and [Kubo](https://docs
 bonafile services
 ```
 
-The local chain stays in the background. The installer builds the Go CLI and React app and installs them together under `~/.local`. In `bonafile services`, start **Client** and open [http://127.0.0.1:8000](http://127.0.0.1:8000). Start **Webapp** to publish and pin the UI on IPFS. `./start.sh` remains a shortcut for `./test-local.sh`.
+The local chain stays in the background. The installer builds the Go CLI and React app and installs them together under `~/.local`. In `bonafile services`, press Enter to start the Bonafile stack; it starts Kubo, the local API, and the React app, then publishes and pins the app on IPFS. Press `q` to leave the menu while keeping the stack running. Open [http://127.0.0.1:8000](http://127.0.0.1:8000). Press Enter again in the menu to stop the stack. `./start.sh` remains a shortcut for `./test-local.sh`.
+
+To stop Bonafile-managed processes and remove the installed CLI and web app before reinstalling, run `./cleanup.sh`. It preserves project checkouts, `.patches` data, local registries, and Kubo's repository.
 
 ## CLI
 
@@ -54,24 +56,31 @@ bonafile commit -m "Add project files" --description "Initial implementation"
 bonafile log
 ```
 
-The CLI also accepts a project name explicitly, for example `bonafile status MyProject`. It infers the active project from `.patches/HEAD.json` when run inside a checkout. `stage` and `unstage` accept file paths or `--all`.
+To download an existing on-chain project into the current directory, start the Bonafile stack and leave it running, then run:
+
+```sh
+bonafile clone MyProject
+cd MyProject
+bonafile status
+```
+
+The CLI reads accepted patches from the configured contract and stores checkout history in `.patches/`. `status`, `stage`, `unstage`, `commit`, and `log` act on the checkout in the current directory, like Git. For a non-local deployment, set `BONAFILE_CONTRACT_DEPLOYMENT` to its JSON manifest; set `BONAFILE_CHAIN_RPC` when using a custom Ethereum RPC endpoint.
 
 `init` creates a local checkout and stores its base snapshot in IPFS. Use the wallet web app to create the on-chain project and to publish commits, vote, accept changes, and merge branches. The CLI includes `bonafile ipfs add <file>` and `bonafile ipfs cat <cid>` for direct IPFS access.
 
 ### Manage background services
 
-Run one interactive menu for both background services:
+Run the interactive service switch:
 
 ```sh
 bonafile services
 ```
 
-Use ↑/↓ to select a service, Enter to start or stop it, `r` to refresh, and `q` to close the menu. Red means stopped; green means running.
+Press Enter to start or stop the complete Bonafile stack, `r` to refresh, and `q` to close the menu. Red means stopped; green means running.
 
-- **Client** starts the local Bonafile API and Kubo so your project content can be served from IPFS.
-- **Webapp** builds the React app, publishes it to IPFS, and pins it on this node. The menu shows its CID and gateway URL.
+The stack starts Kubo, the local API, and the local React app, then publishes and pins the app on IPFS. The menu shows its local address and gateway URL.
 
-The two services share Kubo. Bonafile starts Kubo when either service needs it and stops a CLI-managed Kubo process after both are off. Pinned content remains on disk when Kubo stops. If Kubo is already running outside Bonafile, the menu leaves its process under its existing manager.
+When stopped, the stack stops its client, unpins the app from this node, and stops Kubo if Bonafile started it. If Kubo is already running outside Bonafile, the menu leaves that process under its existing manager.
 
 The IPFS-hosted app is static. Each visitor who wants to use local file and checkout features must run their own Bonafile client and allow the exact IPFS site origin. For example, with the printed `https://<CID>.ipfs.dweb.link` gateway URL:
 
@@ -85,7 +94,7 @@ Pass `--projects <directory>` before a command to use a custom checkout registry
 
 ## Web app
 
-The React app lives in `internal/webapp`. For frontend development, first start **Client** in `bonafile services`, then run:
+The React app lives in `internal/webapp`. For frontend development, start the Bonafile stack in `bonafile services`, then run:
 
 ```sh
 npm --prefix internal/webapp start
@@ -95,7 +104,7 @@ The development server proxies `/api/*` to `127.0.0.1:8000`. The Go API publishe
 
 ## Smart contracts
 
-The Solidity sources, Hardhat compiler setup, and contract package are in `internal/contracts`. `RepositoryBranches.sol` and `MergeReview.sol` add branch history and commit or merge reviews while preserving the existing Decommit contract API. Reviews count each holder’s full token balance as voting power; votes do not consume tokens, and a majority accepts a review automatically.
+The Solidity sources, Hardhat compiler setup, and contract package are in `internal/contracts`. `RepositoryBranches.sol` and `MergeReview.sol` add branch history and commit or merge reviews while preserving deployed contract interfaces. Reviews count each holder’s full token balance as voting power; votes do not consume tokens, and a majority accepts a review automatically.
 
 Generated compiler artifacts, local chain deployments, credentials, and dependency directories are excluded from version control. Keep private keys and deployment credentials out of the repository.
 

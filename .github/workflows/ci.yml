@@ -52,5 +52,4 @@ jobs:
 
       - name: Validate shell scripts
         run: |
-          bash -n start.sh test-local.sh
-          bash -n install.sh
+          bash -n start.sh test-local.sh install.sh cleanup.sh

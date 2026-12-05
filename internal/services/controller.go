@@ -1,4 +1,4 @@
-// Package services coordinates the two user-facing background services.
+// Package services coordinates the Bonafile background service stack.
 package services
 
 import (
@@ -17,8 +17,7 @@ import (
 )
 
 const (
-	Client = "client"
-	Webapp = "webapp"
+	Service = "bonafile"
 )
 
 type Storage interface {
@@ -78,60 +77,43 @@ func New(options Options, storage Storage) (*Controller, error) {
 }
 
 func (c *Controller) Status(ctx context.Context) []Status {
-	clientPID, clientProcess, _ := c.process.Status("client")
+	clientPID, clientProcess, _ := c.process.Status(Service)
 	readyContext, cancel := context.WithTimeout(ctx, 1500*time.Millisecond)
 	ipfsReady := c.storage.Ready(readyContext) == nil
 	cancel()
-
-	client := Status{Name: Client}
-	if clientProcess {
-		client.Running = true
-		if ipfsReady {
-			client.Details = fmt.Sprintf("serving projects · PID %d", clientPID)
-		} else {
-			client.Details = fmt.Sprintf("running, but IPFS is unavailable · PID %d", clientPID)
-		}
-	} else if ipfsReady {
-		client.Details = "stopped · local project service is off"
-	} else {
-		client.Details = "stopped · IPFS is off"
-	}
-
 	webContext, webCancel := context.WithTimeout(ctx, 1500*time.Millisecond)
 	cid, pinned, pinErr := c.site.Status(webContext)
 	webCancel()
-	webapp := Status{Name: Webapp}
-	switch {
-	case pinErr == nil && cid != "" && pinned && ipfsReady:
-		webapp.Running = true
-		webapp.Details = fmt.Sprintf("serving https://%s.ipfs.dweb.link", cid)
-	case pinErr == nil && cid != "" && pinned:
-		webapp.Details = fmt.Sprintf("pinned, but IPFS is offline · %s", cid)
-	case pinErr == nil && cid != "":
-		webapp.Details = fmt.Sprintf("stopped · %s", cid)
-	case cid != "":
-		webapp.Details = fmt.Sprintf("IPFS is unavailable · %s", cid)
-	case pinErr == nil:
-		webapp.Details = "stopped · web app has not been published"
-	default:
-		webapp.Details = "stopped · IPFS is unavailable"
+	status := Status{Name: Service, Running: clientProcess}
+	if clientProcess {
+		status.Details = fmt.Sprintf("local app http://%s · PID %d", c.options.ListenAddress, clientPID)
+		if !ipfsReady {
+			status.Details += " · IPFS unavailable"
+		} else if pinErr == nil && cid != "" && pinned {
+			status.Details += fmt.Sprintf(" · IPFS https://%s.ipfs.dweb.link", cid)
+		} else if pinErr != nil {
+			status.Details += " · could not verify IPFS app pin"
+		}
+	} else {
+		status.Details = "stopped · local app and IPFS support are off"
 	}
-	return []Status{client, webapp}
+	return []Status{status}
 }
 
 func (c *Controller) Toggle(ctx context.Context, name string, enable bool) (string, error) {
-	switch name {
-	case Client:
-		return c.setClient(ctx, enable)
-	case Webapp:
-		return c.setWebapp(ctx, enable)
-	default:
+	if name != Service {
 		return "", fmt.Errorf("unknown service %q", name)
 	}
+	return c.setService(ctx, enable)
 }
 
-func (c *Controller) setClient(ctx context.Context, enable bool) (string, error) {
+func (c *Controller) setService(ctx context.Context, enable bool) (string, error) {
 	if enable {
+		if _, running, err := c.process.Status(Service); err != nil {
+			return "", err
+		} else if running {
+			return "Bonafile is already running.", nil
+		}
 		webDirectory, err := c.prepareWebDirectory(ctx)
 		if err != nil {
 			return "", err
@@ -139,10 +121,12 @@ func (c *Controller) setClient(ctx context.Context, enable bool) (string, error)
 		if err := c.ensureIPFS(ctx); err != nil {
 			return "", err
 		}
-		if _, running, err := c.process.Status("client"); err != nil {
-			return "", err
-		} else if running {
-			return "Client is already running.", nil
+		cid, err := c.site.Publish(ctx, webDirectory)
+		if err != nil {
+			return "", fmt.Errorf("publish web app to IPFS: %w", err)
+		}
+		if _, err := c.site.Support(ctx, true); err != nil {
+			return "", fmt.Errorf("pin web app on this node: %w", err)
 		}
 		executable, err := os.Executable()
 		if err != nil {
@@ -157,55 +141,32 @@ func (c *Controller) setClient(ctx context.Context, enable bool) (string, error)
 			"--web-origins", strings.Join(c.options.WebOrigins, ","),
 			"run-client",
 		}
-		pid, err := c.process.Start("client", executable, arguments)
-		if err != nil {
-			return "", err
-		}
-		return fmt.Sprintf("Client is running in the background (PID %d). Log: %s", pid, c.process.LogPath("client")), nil
-	}
-	stopped, err := c.process.Stop("client")
-	if err != nil {
-		return "", err
-	}
-	if !stopped {
-		if _, running, _ := c.process.Status("client"); !running {
-			return "Client is already stopped.", nil
-		}
-	}
-	if err := c.stopIPFSIfUnused(ctx); err != nil {
-		return "", err
-	}
-	return "Client stopped.", nil
-}
-
-func (c *Controller) setWebapp(ctx context.Context, enable bool) (string, error) {
-	if enable {
-		if err := c.ensureIPFS(ctx); err != nil {
-			return "", err
-		}
-		webDirectory, err := c.prepareWebDirectory(ctx)
-		if err != nil {
-			return "", err
-		}
-		cid, err := c.site.Publish(ctx, webDirectory)
+		pid, err := c.process.Start(Service, executable, arguments)
 		if err != nil {
 			return "", err
 		}
 		gateway := "https://" + cid + ".ipfs.dweb.link/"
-		origin := strings.TrimSuffix(gateway, "/")
-		return fmt.Sprintf("Webapp is published and pinned.\nCID: %s\nURL: %s\nFor local file features, allow this origin when starting the Client: bonafile --web-origins %q services\nKubo log: %s", cid, gateway, origin, c.process.LogPath("ipfs")), nil
+		return fmt.Sprintf("Bonafile is running in the background (PID %d).\nLocal app: http://%s\nIPFS app: %s\nLog: %s", pid, c.options.ListenAddress, gateway, c.process.LogPath(Service)), nil
+	}
+	_, err := c.process.Stop(Service)
+	if err != nil {
+		return "", err
 	}
 	if cid, err := c.site.CurrentCID(); err != nil {
 		return "", err
 	} else if cid != "" {
-		if _, err := c.site.Support(ctx, false); err != nil {
+		if pinned, err := c.storage.IsPinned(ctx, cid); err != nil {
 			return "", err
+		} else if pinned {
+			if err := c.storage.Unpin(ctx, cid); err != nil {
+				return "", err
+			}
 		}
 	}
 	if err := c.stopIPFSIfUnused(ctx); err != nil {
 		return "", err
 	}
-	return "Webapp support stopped. Its content is unpinned from this node.", nil
+	return "Bonafile services stopped.", nil
 }
 
 func (c *Controller) ensureIPFS(ctx context.Context) error {
@@ -278,7 +239,7 @@ func (c *Controller) ensureIPFS(ctx context.Context) error {
 }
 
 func (c *Controller) stopIPFSIfUnused(ctx context.Context) error {
-	if _, running, err := c.process.Status("client"); err != nil {
+	if _, running, err := c.process.Status(Service); err != nil {
 		return err
 	} else if running {
 		return nil
@@ -369,9 +330,6 @@ func (c *Controller) installWebDependencies(ctx context.Context, webSource strin
 func (c *Controller) webBuildEnvironment(ctx context.Context, directory string) ([]string, error) {
 	values := map[string]string{"BUILD_PATH": directory}
 	manifest := os.Getenv("BONAFILE_CONTRACT_DEPLOYMENT")
-	if manifest == "" {
-		manifest = os.Getenv("DECOMMIT_CONTRACT_DEPLOYMENT")
-	}
 	if manifest != "" {
 		configScript := filepath.Join(c.root, "internal", "contracts", "scripts", "client-config.js")
 		for key, field := range map[string]string{

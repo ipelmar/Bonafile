@@ -83,7 +83,7 @@ func (s *Service) Create(ctx context.Context, name, workspace string) (string, e
 		}
 	}
 	if _, err := os.Lstat(filepath.Join(workspace, ".patches")); err == nil {
-		return "", errors.New("this folder already contains a Decommit checkout; choose a different folder")
+		return "", errors.New("this folder already contains a Bonafile checkout; choose a different folder")
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return "", err
 	}

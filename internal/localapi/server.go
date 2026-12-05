@@ -1,4 +1,4 @@
-// Package localapi implements the browser-facing Decommit API.
+// Package localapi implements the browser-facing Bonafile API.
 package localapi
 
 import (

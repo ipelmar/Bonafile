@@ -27,14 +27,14 @@ async function main() {
   }
 
   const { abi } = await hre.artifacts.readArtifact('RepositoryBranches');
-  const output = process.env.DECOMMIT_DEPLOYMENT_OUT
+  const output = process.env.BONAFILE_DEPLOYMENT_OUT
     || path.resolve(__dirname, '..', 'deployments', `${deploymentId}.json`);
   await fs.mkdir(path.dirname(output), { recursive: true });
   const manifest = { address, chainId: Number(chainId), abi };
   await fs.writeFile(output, JSON.stringify(manifest, null, 2) + '\n');
 
   console.log(`Deployed RepositoryBranches to ${address}`);
-  console.log(`Client deployment manifest: ${output}`);
+  console.log(`Bonafile deployment manifest: ${output}`);
 }
 
 main().catch(error => {

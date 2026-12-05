@@ -1,4 +1,4 @@
-// Package ipfs implements the file storage operations used by Decommit.
+// Package ipfs implements the Kubo storage operations used by Bonafile.
 package ipfs
 
 import (
