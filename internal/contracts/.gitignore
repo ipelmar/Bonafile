@@ -1,0 +1,27 @@
+node_modules
+.env
+
+# Hardhat files
+/cache
+/artifacts
+
+# TypeChain files
+/typechain
+/typechain-types
+
+# solidity-coverage files
+/coverage
+/coverage.json
+
+# Hardhat Ignition default folder for deployments against a local node
+ignition/deployments/chain-31337
+
+cache/
+artifacts/
+/deployments/
+/ignition/deployments/sepolia-*/
+/ignition/deployments/localhost-*/
+/ignition/deployments/hardhat-*/
+/deployments/
+/ignition/deployments/sepolia-*/
+/ignition/deployments/localhost-*/

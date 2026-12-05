@@ -1,0 +1,425 @@
+// Command bonafile provides local Git-like workflows and hosts the Bonafile web client.
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"io/fs"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/ipelmar/bonafile/internal/ipfs"
+	"github.com/ipelmar/bonafile/internal/localapi"
+	"github.com/ipelmar/bonafile/internal/project"
+)
+
+const version = "0.2.0"
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	if err := run(ctx, os.Args[1:], os.Stdout, os.Stderr); err != nil && !errors.Is(err, flag.ErrHelp) {
+		fmt.Fprintln(os.Stderr, "bonafile:", err)
+		os.Exit(1)
+	}
+}
+
+func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
+	endpoint := os.Getenv("BONAFILE_IPFS_API")
+	if endpoint == "" {
+		endpoint = os.Getenv("DECOMMIT_IPFS_API")
+	}
+	if endpoint == "" {
+		endpoint = "http://127.0.0.1:5001"
+	}
+	projectsDirectory := defaultProjectsDirectory()
+	flags := flag.NewFlagSet("bonafile", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	flags.StringVar(&endpoint, "ipfs-api", endpoint, "Kubo HTTP RPC base URL")
+	timeout := flags.Duration("timeout", 5*time.Minute, "operation timeout")
+	listen := flags.String("listen", "127.0.0.1:8000", "local web server address")
+	state := flags.String("projects", projectsDirectory, "local project registry directory")
+	web := flags.String("web", "internal/webapp/build", "React production build directory")
+	flags.Usage = func() { printUsage(stderr) }
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	args = flags.Args()
+	if *timeout <= 0 {
+		return errors.New("timeout must be positive")
+	}
+	if len(args) == 0 || args[0] == "help" || args[0] == "--help" || args[0] == "-h" {
+		printUsage(stdout)
+		return nil
+	}
+	if args[0] == "version" || args[0] == "--version" {
+		_, err := fmt.Fprintf(stdout, "bonafile %s\n", version)
+		return err
+	}
+
+	httpClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}}
+	store, err := ipfs.NewKubo(endpoint, httpClient)
+	if err != nil {
+		return err
+	}
+	command, commandArgs := args[0], args[1:]
+	if command == "serve" {
+		if len(commandArgs) != 0 {
+			return errors.New("serve does not accept positional arguments")
+		}
+		return serve(ctx, *listen, *state, *web, *timeout, store, stderr)
+	}
+	if command == "ipfs" {
+		return runIPFS(ctx, commandArgs, *timeout, store, stdout, stderr)
+	}
+	service, err := project.New(*state, store)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, *timeout)
+	defer cancel()
+
+	switch command {
+	case "init":
+		if len(commandArgs) != 2 {
+			return errors.New("usage: bonafile init <project> <existing-folder>")
+		}
+		cid, err := service.Create(ctx, commandArgs[0], commandArgs[1])
+		if err != nil {
+			return err
+		}
+		_, err = fmt.Fprintf(stdout, "Initialized %s at %s\nBase snapshot: %s\n", commandArgs[0], commandArgs[1], cid)
+		return err
+	case "status":
+		name, err := projectArgument(commandArgs)
+		if err != nil {
+			return err
+		}
+		status, err := service.WorkStatus(ctx, name)
+		if err != nil {
+			return err
+		}
+		return printStatus(stdout, name, status)
+	case "stage", "unstage":
+		return runStage(ctx, service, command, commandArgs, stdout, stderr)
+	case "commit":
+		return runCommit(ctx, service, commandArgs, stdout, stderr)
+	case "log":
+		name, err := projectArgument(commandArgs)
+		if err != nil {
+			return err
+		}
+		status, err := service.WorkStatus(ctx, name)
+		if err != nil {
+			return err
+		}
+		return printLog(stdout, status.Commits)
+	default:
+		printUsage(stderr)
+		return fmt.Errorf("unknown command %q", command)
+	}
+}
+
+func defaultProjectsDirectory() string {
+	configured := os.Getenv("BONAFILE_PROJECTS")
+	if configured == "" {
+		configured = os.Getenv("DECOMMIT_PROJECTS")
+	}
+	if configured != "" {
+		return configured
+	}
+	if _, err := os.Stat(filepath.Join("internal", "state")); err == nil {
+		return filepath.Join("internal", "state")
+	}
+	base, err := os.UserConfigDir()
+	if err != nil {
+		return filepath.Join(".bonafile", "projects")
+	}
+	return filepath.Join(base, "bonafile", "projects")
+}
+
+func printUsage(out io.Writer) {
+	fmt.Fprintln(out, `Bonafile — decentralized project history backed by IPFS and Ethereum
+
+Usage:
+  bonafile [global flags] <command> [arguments]
+
+Commands:
+  serve                    Start the local API and web client
+  init <project> <folder>  Track an existing folder and store its base snapshot
+  status [project]         Show staged, unstaged, and local commits
+  stage [project] [paths…] Stage selected paths (use --all to stage everything)
+  unstage [project] [paths…] Remove paths from the index (use --all to unstage everything)
+  commit [project]         Create a local commit from staged changes
+  log [project]            Show local commits
+  ipfs add <file>          Store a file in IPFS and print its CID
+  ipfs cat <cid>           Write an IPFS object to stdout
+  version                  Print the CLI version
+
+Global flags (must precede the command):
+  --ipfs-api URL           Kubo RPC URL (default http://127.0.0.1:5001)
+  --projects DIR           Local project registry (default per-user config directory)
+  --timeout DURATION       Operation timeout (default 5m)
+  --listen ADDRESS         Web server address (default 127.0.0.1:8000)
+  --web DIR                Web build directory (default internal/webapp/build)
+
+Run 'bonafile <command> --help' for command-specific options.`)
+}
+
+func projectArgument(args []string) (string, error) {
+	if len(args) > 1 {
+		return "", errors.New("expected at most one project name")
+	}
+	if len(args) == 1 {
+		return args[0], nil
+	}
+	workingDirectory, err := os.Getwd()
+	if err != nil {
+		return "", err
+	}
+	for directory := workingDirectory; ; directory = filepath.Dir(directory) {
+		for _, file := range []string{
+			filepath.Join(directory, ".patches", "HEAD.json"),
+			filepath.Join(directory, ".patches", "project_details.json"),
+		} {
+			data, err := os.ReadFile(file)
+			if err != nil {
+				continue
+			}
+			var metadata struct {
+				Branch string `json:"branch"`
+				Name   string `json:"project-name"`
+			}
+			if json.Unmarshal(data, &metadata) != nil {
+				continue
+			}
+			if metadata.Branch != "" {
+				return metadata.Branch, nil
+			}
+			if metadata.Name != "" {
+				return metadata.Name, nil
+			}
+		}
+		parent := filepath.Dir(directory)
+		if parent == directory {
+			break
+		}
+	}
+	return "", errors.New("project name required; pass it as an argument or run from a Bonafile checkout")
+}
+
+func runStage(ctx context.Context, service *project.Service, command string, args []string, stdout, stderr io.Writer) error {
+	flags := flag.NewFlagSet("bonafile "+command, flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	all := flags.Bool("all", false, "select all changes")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	remaining := flags.Args()
+	name, paths := "", []string{}
+	current, currentErr := projectArgument(nil)
+	if len(remaining) == 0 {
+		name = current
+		if currentErr != nil {
+			return currentErr
+		}
+	} else if currentErr == nil && remaining[0] != current {
+		name, paths = current, remaining
+	} else {
+		name, paths = remaining[0], remaining[1:]
+	}
+	if len(paths) == 0 && !*all {
+		return fmt.Errorf("usage: bonafile %s [--all] [project] [paths…]", command)
+	}
+	if err := service.Stage(ctx, name, paths, *all, command == "unstage"); err != nil {
+		return err
+	}
+	verb := "Staged"
+	if command == "unstage" {
+		verb = "Unstaged"
+	}
+	_, err := fmt.Fprintf(stdout, "%s changes in %s\n", verb, name)
+	return err
+}
+
+func runCommit(ctx context.Context, service *project.Service, args []string, stdout, stderr io.Writer) error {
+	flags := flag.NewFlagSet("bonafile commit", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	message := flags.String("m", "", "commit title (required)")
+	flags.StringVar(message, "message", "", "commit title (required)")
+	description := flags.String("description", "", "commit description")
+	amend := flags.Bool("amend", false, "combine staged changes with the last unpublished commit")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if strings.TrimSpace(*message) == "" && !*amend {
+		return errors.New("commit title required; use -m <title>")
+	}
+	name, err := projectArgument(flags.Args())
+	if err != nil {
+		return err
+	}
+	commit, err := service.Commit(ctx, name, *message, *description, *amend)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(stdout, "[%s] %s\n", commit.ID, commit.Message)
+	return err
+}
+
+func printStatus(out io.Writer, name string, status project.WorkStatus) error {
+	if _, err := fmt.Fprintf(out, "On project %s\n", name); err != nil {
+		return err
+	}
+	printChanges := func(title string, changes []project.PathChange) error {
+		if _, err := fmt.Fprintf(out, "\n%s (%d)\n", title, len(changes)); err != nil {
+			return err
+		}
+		for _, change := range changes {
+			path := change.Path
+			if change.Directory {
+				path += "/"
+			}
+			if _, err := fmt.Fprintf(out, "  %s %s\n", change.Kind, path); err != nil {
+				return err
+			}
+		}
+		if len(changes) == 0 {
+			_, err := fmt.Fprintln(out, "  (none)")
+			return err
+		}
+		return nil
+	}
+	if err := printChanges("Staged", status.Staged); err != nil {
+		return err
+	}
+	if err := printChanges("Unstaged", status.Unstaged); err != nil {
+		return err
+	}
+	if len(status.Commits) > 0 {
+		if _, err := fmt.Fprintf(out, "\nLocal commits (%d)\n", len(status.Commits)); err != nil {
+			return err
+		}
+		for _, commit := range status.Commits {
+			if _, err := fmt.Fprintf(out, "  %s %s\n", commit.ID, commit.Message); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func printLog(out io.Writer, commits []project.LocalCommit) error {
+	if len(commits) == 0 {
+		_, err := fmt.Fprintln(out, "No local commits.")
+		return err
+	}
+	for index := len(commits) - 1; index >= 0; index-- {
+		commit := commits[index]
+		if _, err := fmt.Fprintf(out, "commit %s\n    %s\n", commit.ID, commit.Message); err != nil {
+			return err
+		}
+		if commit.Description != "" {
+			if _, err := fmt.Fprintf(out, "\n    %s\n", strings.ReplaceAll(commit.Description, "\n", "\n    ")); err != nil {
+				return err
+			}
+		}
+		if commit.CID != "" {
+			state := "published"
+			if commit.Submitted {
+				state = "awaiting acceptance"
+			}
+			if _, err := fmt.Fprintf(out, "    %s · %s\n", commit.CID, state); err != nil {
+				return err
+			}
+		}
+		if _, err := fmt.Fprintln(out); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func runIPFS(ctx context.Context, args []string, timeout time.Duration, store *ipfs.Kubo, stdout, stderr io.Writer) error {
+	if len(args) != 2 || (args[0] != "add" && args[0] != "cat") {
+		fmt.Fprintln(stderr, "Usage: bonafile ipfs add <file> | bonafile ipfs cat <cid>")
+		return errors.New("expected an IPFS command and one argument")
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	if args[0] == "cat" {
+		return store.Cat(ctx, args[1], stdout)
+	}
+	file, err := os.Open(args[1])
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return errors.New("input must be a regular file")
+	}
+	cid, err := store.Add(ctx, filepath.Base(args[1]), file)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(stdout, cid)
+	return err
+}
+
+func serve(ctx context.Context, address, dataDir, webDir string, timeout time.Duration, storage *ipfs.Kubo, log io.Writer) error {
+	host, _, err := net.SplitHostPort(address)
+	if err != nil {
+		return err
+	}
+	if ip := net.ParseIP(host); (ip == nil || !ip.IsLoopback()) && host != "localhost" {
+		return errors.New("the local client must listen on a loopback address")
+	}
+	service, err := project.New(dataDir, storage)
+	if err != nil {
+		return err
+	}
+	var web fs.FS
+	if webDir != "" {
+		web = os.DirFS(webDir)
+	}
+	listener, err := net.Listen("tcp", address)
+	if err != nil {
+		return err
+	}
+	server := &http.Server{
+		Handler:           localapi.New(service, web, timeout),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		BaseContext:       func(net.Listener) context.Context { return ctx },
+	}
+	result := make(chan error, 1)
+	fmt.Fprintf(log, "Bonafile listening at http://%s\n", listener.Addr())
+	go func() { result <- server.Serve(listener) }()
+	select {
+	case err := <-result:
+		return err
+	case <-ctx.Done():
+		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := server.Shutdown(shutdown); err != nil {
+			return errors.Join(err, server.Close())
+		}
+		return nil
+	}
+}

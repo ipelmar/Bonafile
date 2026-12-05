@@ -1,0 +1,273 @@
+.worktree-panel,
+.pixel-button,
+.worktree-panel input:not([type='checkbox']),
+.worktree-panel textarea,
+.worktree-panel select {
+  border: 8px solid #000;
+  border-image: var(--border-pixel);
+  border-radius: 20.5px;
+  box-sizing: border-box;
+  font-family: inherit;
+}
+
+.worktree-panel {
+  min-width: 0;
+  padding: 0.85rem 1rem 1rem;
+  background: #000000d8;
+  backdrop-filter: blur(2px);
+  box-shadow: #000 4px 4px 0 3px;
+  color: var(--color-text-bright);
+  overflow-wrap: anywhere;
+}
+
+.worktree-panel h2,
+.worktree-panel h3 {
+  margin: 0;
+  font-weight: 400;
+  text-shadow: 2px 2px #000;
+}
+
+.worktree-panel h2 { font-size: clamp(1.2rem, 3vw, 1.65rem); }
+.worktree-panel h3 { font-size: 1.1rem; }
+.worktree-panel p { margin: 0.45rem 0; }
+.worktree-panel small { color: var(--brown-bright-text); }
+.worktree-panel code { overflow-wrap: anywhere; }
+
+.worktree-heading,
+.worktree-actions,
+.worktree-commit {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+.worktree-heading { justify-content: space-between; margin-bottom: 0.65rem; }
+.worktree-heading > :first-child { min-width: 0; }
+.worktree-list { margin: 0.7rem 0; min-width: 0; }
+.worktree-list ul { list-style: none; margin: 0.45rem 0; padding: 0; }
+.worktree-list li + li { margin-top: 0.35rem; }
+.worktree-list label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.35rem 0.5rem;
+  cursor: pointer;
+}
+.worktree-list label:hover,
+.worktree-list label:focus-within { background: #58514e55; }
+.worktree-list label:has(input:checked) { background: #58514e77; }
+.worktree-list input[type='checkbox'] { accent-color: var(--brown-bright-text); }
+.worktree-commit { justify-content: space-between; padding: 0.35rem 0; }
+.worktree-commit > span { min-width: 0; }
+
+.worktree-panel input:not([type='checkbox']),
+.worktree-panel textarea,
+.worktree-panel select {
+  min-width: 0;
+  max-width: 100%;
+  padding: 0.32rem 0.55rem;
+  font-size: 1rem;
+  color: var(--color-text-bright);
+  background: #292321;
+  border-width: 6px;
+  border-radius: 14px;
+}
+.worktree-panel input:not([type='checkbox']) { flex: 1 1 12rem; }
+.worktree-panel textarea { flex: 1 1 100%; min-height: 4rem; resize: vertical; }
+
+.pixel-button {
+  min-height: 2.4rem;
+  max-width: 100%;
+  padding: 0.25rem 0.65rem;
+  font-size: 1rem;
+  color: var(--color-text-bright);
+  background: var(--brown-bright);
+  border-width: 6px;
+  border-radius: 14px;
+  box-shadow: #000 2px 3px 0;
+  cursor: pointer;
+}
+.pixel-button-primary { color: #161413; background: var(--color-text-bright); }
+.pixel-button:not(:disabled):hover { filter: brightness(1.16); }
+.pixel-button:disabled { opacity: 0.45; cursor: default; }
+.pixel-button:focus-visible,
+.worktree-panel :is(input, textarea, select):focus-visible {
+  outline: 2px dashed var(--color-text-bright);
+  outline-offset: 2px;
+}
+
+.worktree-unstaged,
+.FileLine .worktree-unstaged,
+.DirLine .worktree-unstaged { color: #ff8282; }
+.worktree-staged { color: #99d8a3; }
+.worktree-description { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.worktree-columns,
+.review-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  align-items: start;
+  gap: 0.8rem;
+}
+.review-card {
+  margin: 0.45rem 0;
+  padding: 0.55rem;
+  box-shadow: none;
+  border-width: 6px;
+  border-radius: 14px;
+  background: #292321;
+}
+.review-card strong { color: var(--color-text-bright); }
+.review-card .worktree-actions { margin-top: 0.45rem; }
+.commit-history ol { margin: 0.65rem 0 0; padding-left: 1.5rem; }
+.commit-history li { padding: 0.45rem 0.25rem; border-bottom: 1px solid #5a514d; }
+.commit-history li:last-child { border-bottom: 0; }
+.commit-history li strong,
+.commit-history li small { display: block; }
+.commit-history li p { margin: 0.25rem 0; }
+.commit-history li small { color: var(--brown-bright-text); }
+.commit-merge-parent { color: var(--color-text-bright) !important; }
+.commit-hash-button {
+  padding: 0.25rem 0.45rem;
+  border: 1px solid #74645e;
+  border-radius: 0.45rem;
+  color: var(--color-text-bright);
+  background: #292321;
+  font: inherit;
+  cursor: pointer;
+}
+.commit-hash-button:hover,
+.commit-hash-button:focus-visible { background: #58514e; }
+.commit-history li { display: flex; align-items: center; flex-wrap: wrap; gap: 0.55rem; }
+.commit-history li small { margin-left: auto; }
+.commit-detail-content > * + * { margin-top: 0.75rem; }
+.commit-detail-content code { display: inline-block; max-width: 100%; }
+.pixel-dialog-backdrop {
+  position: fixed;
+  z-index: 10000;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: #000b;
+}
+.pixel-dialog {
+  width: min(38rem, 100%);
+  max-height: min(88vh, 52rem);
+  overflow: auto;
+  box-shadow: #000 6px 7px 0 3px;
+}
+.pixel-dialog-close {
+  min-width: 2.2rem;
+  min-height: 2.2rem;
+  border: 2px solid #74645e;
+  border-radius: 0.55rem;
+  color: var(--color-text-bright);
+  background: #292321;
+  font: inherit;
+  font-size: 1.4rem;
+  cursor: pointer;
+}
+.pixel-dialog-form { display: grid; gap: 0.8rem; }
+.pixel-dialog-form label { display: grid; gap: 0.35rem; }
+.pixel-dialog-form label span { color: var(--brown-bright-text); font-size: 0.85em; }
+.pixel-dialog-form input,
+.pixel-dialog-form textarea { width: 100%; }
+.worktree-commit-actions { margin: 0.6rem 0; }
+.address-avatar {
+  flex: 0 0 auto;
+  vertical-align: middle;
+  border: 2px solid #000;
+  box-shadow: #000 3px 3px 0;
+  transition: filter 0.15s ease, transform 0.15s ease;
+}
+.address-avatar-button:hover .address-avatar,
+.address-avatar:hover { filter: brightness(1.08); transform: translate(-1px, -1px); }
+.address-avatar-fallback {
+  display: inline-block;
+  flex: 0 0 auto;
+  border: 2px solid #74645e;
+  border-radius: 50%;
+  background: repeating-conic-gradient(#806d62 0 25%, #302925 0 50%) 50% / 12px 12px;
+}
+.address-avatar-button { display: inline-flex; padding: 0; border: 0; background: transparent; cursor: pointer; }
+
+.repository-branches .worktree-actions + .worktree-actions,
+.repository-branches > form { margin-top: 0.55rem; }
+.repository-branches form { min-width: 0; }
+
+.wallet-balance,
+.wallet-network-panel { align-self: center; max-width: calc(100% - 2rem); }
+.wallet-balance { margin-top: 0.75rem; }
+.wallet-feedback {
+  display: flex;
+  align-self: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  max-width: calc(100% - 2rem);
+  margin-top: 0.75rem;
+}
+.wallet-feedback p { margin: 0; }
+
+.background.development-background { min-height: 100%; height: auto; }
+.DistributionAndDev.review-workspace { min-height: 100vh; height: auto; }
+.background.project-background { min-height: 100vh; height: auto; }
+.lineProjectPage.project-workspace { min-height: 100vh; height: auto; }
+.review-workspace .onSide {
+  align-items: flex-start;
+  width: min(74rem, calc(100% - 2.5rem));
+  height: auto;
+  margin: 1.25rem auto 2rem;
+}
+.review-workspace .lineShort {
+  flex: 2 1 0;
+  min-width: 0;
+  width: auto;
+  height: auto;
+  justify-content: flex-start;
+}
+.review-workspace .lineShorter {
+  flex: 1 1 0;
+  min-width: 0;
+  width: auto;
+  height: auto;
+  justify-content: flex-start;
+}
+.review-workspace .projectHeaderLineProposals { flex-wrap: wrap; }
+.project-workspace .onSideProjectPage {
+  width: min(74rem, calc(100% - 2.5rem));
+  min-width: 0;
+  height: auto;
+  margin: 1.25rem auto 2rem;
+}
+.project-workspace .projectHeaderLineProposals { flex-wrap: wrap; }
+.project-workspace .projectHeaderLineProposals > * { min-width: 0; }
+.project-workspace .projectHeaderLineProposals .nowrap { white-space: normal; overflow-wrap: anywhere; }
+
+@media (max-width: 48rem) {
+  .review-workspace .onSide { flex-direction: column; }
+  .review-workspace .lineShort,
+  .review-workspace .lineShorter { width: 100%; }
+  .review-workspace .projectHeaderLineProposals { gap: 0.65rem; }
+  .review-workspace .projectHeaderLineProposals .HomeButtonDiv {
+    width: 3.25rem;
+    height: 3.25rem;
+    padding: 0.2rem;
+  }
+  .review-workspace .projectHeaderLineProposals .HomeButton { width: 2rem; height: 2rem; }
+  .review-workspace .projectHeaderLineProposals .changesButton { width: auto; flex: 1 1 auto; }
+  .review-workspace .projectHeaderLineProposals h1 { font-size: 1.15rem; margin: 0; }
+  .review-workspace .FileText { font-size: 1rem; overflow-wrap: anywhere; }
+  .review-workspace .gapLine { min-width: 0; flex-wrap: wrap; }
+  .project-workspace .projectHeaderLineProposals { gap: 0.65rem; }
+  .project-workspace .projectHeaderLineProposals .HomeButtonDiv {
+    width: 3.25rem;
+    height: 3.25rem;
+    padding: 0.2rem;
+  }
+  .project-workspace .projectHeaderLineProposals .HomeButton { width: 2rem; height: 2rem; }
+  .project-workspace .projectHeaderLineProposals .changesButton { width: auto; flex: 1 1 auto; }
+  .project-workspace .projectHeaderLineProposals h1 { font-size: 1.15rem; margin: 0; }
+}
