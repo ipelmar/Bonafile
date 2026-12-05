@@ -55,6 +55,7 @@ cd /home/user/src/my-project
 bonafile status
 bonafile stage --all
 bonafile commit -m "Add project files" --description "Initial implementation"
+bonafile branch
 bonafile log
 bonafile checkout other-branch
 ```
@@ -67,7 +68,7 @@ cd MyProject
 bonafile status
 ```
 
-The CLI reads accepted patches from the configured contract and stores checkout history in `.patches/`. `status`, `stage`, `unstage`, `commit`, `checkout`, and `log` act on the checkout in the current directory, like Git. `checkout <branch>` switches the files in that folder to the branch's accepted history and requires a clean worktree. For a non-local deployment, set `BONAFILE_CONTRACT_DEPLOYMENT` to its JSON manifest; set `BONAFILE_CHAIN_RPC` when using a custom Ethereum RPC endpoint.
+The CLI reads accepted patches and branch names from the configured contract and stores checkout history in `.patches/`. `status`, `stage`, `unstage`, `commit`, `branch`, `checkout`, and `log` act on the checkout in the current directory, like Git. `branch` lists `main` and feature branches; `checkout <branch>` switches the files in that folder to the selected branch's accepted history and requires a clean worktree. For a non-local deployment, set `BONAFILE_CONTRACT_DEPLOYMENT` to its JSON manifest; set `BONAFILE_CHAIN_RPC` when using a custom Ethereum RPC endpoint.
 
 `init` creates a local checkout and stores its base snapshot in IPFS. Use the wallet web app to create the on-chain project and to publish commits, vote, accept changes, and merge branches. The CLI includes `bonafile ipfs add <file>` and `bonafile ipfs cat <cid>` for direct IPFS access.
 

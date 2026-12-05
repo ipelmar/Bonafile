@@ -21,6 +21,7 @@ import (
 
 const (
 	functionSignature = "getChangesOrProposals(string,bool)"
+	branchesSignature = "getBranches(string)"
 	maxResultBytes    = 16 << 20
 	maxChanges        = 100_000
 )
@@ -47,9 +48,39 @@ type rpcResponse struct {
 
 // AcceptedChanges returns the current accepted patch CIDs for a contract project.
 func AcceptedChanges(ctx context.Context, manifestPath, endpoint, projectName string, client *http.Client) ([]string, error) {
-	if strings.TrimSpace(projectName) == "" {
-		return nil, errors.New("project name cannot be empty")
+	arguments, err := encodeStringBoolArguments(projectName, true)
+	if err != nil {
+		return nil, err
 	}
+	encoded, err := callView(ctx, manifestPath, endpoint, functionSignature, arguments, client)
+	if err != nil {
+		return nil, fmt.Errorf("read accepted history for %q: %w", projectName, err)
+	}
+	changes, err := decodeStringArray(encoded)
+	if err != nil {
+		return nil, fmt.Errorf("decode accepted project history: %w", err)
+	}
+	return changes, nil
+}
+
+// RepositoryBranches returns all feature branch contract names for a repository.
+func RepositoryBranches(ctx context.Context, manifestPath, endpoint, projectName string, client *http.Client) ([]string, error) {
+	arguments, err := encodeStringArguments(projectName)
+	if err != nil {
+		return nil, err
+	}
+	encoded, err := callView(ctx, manifestPath, endpoint, branchesSignature, arguments, client)
+	if err != nil {
+		return nil, fmt.Errorf("read branches for %q: %w", projectName, err)
+	}
+	branches, err := decodeStringArray(encoded)
+	if err != nil {
+		return nil, fmt.Errorf("decode project branches: %w", err)
+	}
+	return branches, nil
+}
+
+func callView(ctx context.Context, manifestPath, endpoint, signature string, arguments []byte, client *http.Client) ([]byte, error) {
 	data, err := os.ReadFile(manifestPath)
 	if err != nil {
 		return nil, fmt.Errorf("read contract deployment %q: %w", manifestPath, err)
@@ -88,24 +119,17 @@ func AcceptedChanges(ctx context.Context, manifestPath, endpoint, projectName st
 		return nil, fmt.Errorf("RPC chain does not match deployment: manifest expects %d, RPC reports %s", deployed.ChainID, chainHex)
 	}
 
-	callData, err := encodeChangesCall(projectName)
-	if err != nil {
-		return nil, err
-	}
+	callData := append(functionSelector(signature), arguments...)
 	call := map[string]string{"to": deployed.Address, "data": "0x" + hex.EncodeToString(callData)}
 	result, err := rpc(ctx, client, endpoint, "eth_call", []any{call, "latest"})
 	if err != nil {
-		return nil, fmt.Errorf("read project %q from contract: %w", projectName, err)
+		return nil, err
 	}
 	encoded, err := hex.DecodeString(strings.TrimPrefix(result, "0x"))
 	if err != nil {
 		return nil, fmt.Errorf("decode contract response: %w", err)
 	}
-	changes, err := decodeStringArray(encoded)
-	if err != nil {
-		return nil, fmt.Errorf("decode accepted project history: %w", err)
-	}
-	return changes, nil
+	return encoded, nil
 }
 
 func defaultRPC(chainID uint64) (string, error) {
@@ -151,21 +175,43 @@ func rpc(ctx context.Context, client *http.Client, endpoint, method string, para
 	return result.Result, nil
 }
 
-func encodeChangesCall(projectName string) ([]byte, error) {
-	if len(projectName) > 128 {
+func functionSelector(signature string) []byte {
+	hash := sha3.NewLegacyKeccak256()
+	_, _ = hash.Write([]byte(signature))
+	return hash.Sum(nil)[:4]
+}
+
+func encodeStringArguments(value string) ([]byte, error) {
+	if strings.TrimSpace(value) == "" {
+		return nil, errors.New("project name cannot be empty")
+	}
+	if len(value) > 128 {
 		return nil, errors.New("project name exceeds the contract's 128-byte limit")
 	}
-	hash := sha3.NewLegacyKeccak256()
-	_, _ = hash.Write([]byte(functionSignature))
-	selector := hash.Sum(nil)[:4]
-	stringWords := (len(projectName) + 31) / 32
-	data := make([]byte, 4+96+stringWords*32)
-	copy(data, selector)
-	putWord(data[4:36], 64)
-	data[67] = 1 // bool true: request accepted changes, not proposals.
-	putWord(data[68:100], uint64(len(projectName)))
-	copy(data[100:], projectName)
-	return data, nil
+	stringWords := (len(value) + 31) / 32
+	arguments := make([]byte, 64+stringWords*32)
+	putWord(arguments[:32], 32)
+	putWord(arguments[32:64], uint64(len(value)))
+	copy(arguments[64:], value)
+	return arguments, nil
+}
+
+func encodeStringBoolArguments(value string, accepted bool) ([]byte, error) {
+	if strings.TrimSpace(value) == "" {
+		return nil, errors.New("project name cannot be empty")
+	}
+	if len(value) > 128 {
+		return nil, errors.New("project name exceeds the contract's 128-byte limit")
+	}
+	stringWords := (len(value) + 31) / 32
+	arguments := make([]byte, 96+stringWords*32)
+	putWord(arguments[:32], 64)
+	if accepted {
+		putWord(arguments[32:64], 1)
+	}
+	putWord(arguments[64:96], uint64(len(value)))
+	copy(arguments[96:], value)
+	return arguments, nil
 }
 
 func putWord(word []byte, value uint64) {

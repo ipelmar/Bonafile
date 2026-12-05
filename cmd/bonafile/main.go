@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -150,6 +151,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return runCommit(ctx, service, commandArgs, stdout, stderr)
 	case "checkout":
 		return runCheckout(ctx, service, commandArgs, chainEndpoint, httpClient, stdout)
+	case "branch":
+		return runBranch(ctx, service, commandArgs, chainEndpoint, httpClient, stdout)
 	case "log":
 		if len(commandArgs) != 0 {
 			return errors.New("log uses the checkout in the current directory and takes no project name")
@@ -281,6 +284,7 @@ Commands:
   stage [paths…]           Stage paths in this checkout (use --all for everything)
   unstage [paths…]         Unstage paths in this checkout (use --all for everything)
   commit                   Create a local commit from staged changes in this checkout
+  branch                   List branches for this checkout
   checkout <branch>        Switch this folder to an accepted branch
   log                      Show local commits for this checkout
   ipfs add <file>          Store a file in IPFS and print its CID
@@ -289,7 +293,7 @@ Commands:
 
 Global flags (must precede the command):
   --ipfs-api URL           Kubo RPC URL (default http://127.0.0.1:5001)
-  --chain-rpc URL          Ethereum RPC URL used by clone
+  --chain-rpc URL          Ethereum RPC URL used by project and branch lookups
   --projects DIR           Local project registry (default per-user config directory)
   --timeout DURATION       Operation timeout (default 5m)
   --listen ADDRESS         Web server address (default 127.0.0.1:8000)
@@ -435,6 +439,20 @@ func runCheckout(ctx context.Context, service *project.Service, args []string, r
 		return errors.New("contract deployment not configured; set BONAFILE_CONTRACT_DEPLOYMENT to a deployment manifest")
 	}
 	branch := args[0]
+	repository := repositoryName(currentName)
+	if branch == "main" {
+		branch = repository
+	} else if !strings.Contains(branch, "@") && branch != repository {
+		branches, err := chain.RepositoryBranches(ctx, manifest, rpcEndpoint, currentName, client)
+		if err != nil {
+			return err
+		}
+		qualified := repository + "@" + branch
+		if !slices.Contains(branches, qualified) {
+			return fmt.Errorf("unknown branch %q; run `bonafile branch` to list branches", branch)
+		}
+		branch = qualified
+	}
 	changes, err := chain.AcceptedChanges(ctx, manifest, rpcEndpoint, branch, client)
 	if err != nil {
 		return err
@@ -448,6 +466,57 @@ func runCheckout(ctx context.Context, service *project.Service, args []string, r
 	}
 	_, err = fmt.Fprintf(stdout, "Switched to branch %s\nWorking directory: %s\n", branch, path)
 	return err
+}
+
+func runBranch(ctx context.Context, service *project.Service, args []string, rpcEndpoint string, client *http.Client, stdout io.Writer) error {
+	if len(args) != 0 {
+		return errors.New("usage: bonafile branch")
+	}
+	currentName, workspace, err := currentProject()
+	if err != nil {
+		return err
+	}
+	if err := service.AttachCheckout(currentName, workspace); err != nil {
+		return err
+	}
+	manifest := os.Getenv("BONAFILE_CONTRACT_DEPLOYMENT")
+	if manifest == "" {
+		manifest = findLocalDeploymentManifest()
+	}
+	if manifest == "" {
+		return errors.New("contract deployment not configured; set BONAFILE_CONTRACT_DEPLOYMENT to a deployment manifest")
+	}
+	branches, err := chain.RepositoryBranches(ctx, manifest, rpcEndpoint, currentName, client)
+	if err != nil {
+		return err
+	}
+	repository := repositoryName(currentName)
+	if _, err := fmt.Fprintf(stdout, "Branches for %s:\n", repository); err != nil {
+		return err
+	}
+	all := append([]string{repository}, branches...)
+	for _, name := range all {
+		label := "main"
+		if name != repository {
+			label = strings.TrimPrefix(name, repository+"@")
+		}
+		marker := "  "
+		if name == currentName {
+			marker = "* "
+		}
+		if _, err := fmt.Fprintf(stdout, "%s%s\n", marker, label); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func repositoryName(branch string) string {
+	repository, _, found := strings.Cut(branch, "@")
+	if found {
+		return repository
+	}
+	return branch
 }
 
 func runClone(ctx context.Context, service *project.Service, args []string, rpcEndpoint string, client *http.Client, stdout io.Writer) error {
