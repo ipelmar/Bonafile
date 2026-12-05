@@ -40,7 +40,8 @@ func main() {
 		}
 	}()
 	if err := run(ctx, os.Args[1:], os.Stdout, os.Stderr); err != nil && !errors.Is(err, flag.ErrHelp) {
-		fmt.Fprintln(os.Stderr, "bonafile:", err)
+		style := styleFor(os.Stderr)
+		fmt.Fprintln(os.Stderr, style.error("bonafile:"), err)
 		os.Exit(1)
 	}
 }
@@ -130,7 +131,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		if err != nil {
 			return err
 		}
-		_, err = fmt.Fprintf(stdout, "Initialized %s at %s\nBase snapshot: %s\n", commandArgs[0], commandArgs[1], cid)
+		style := styleFor(stdout)
+		_, err = fmt.Fprintf(stdout, "%s %s at %s\n%s %s\n", style.success("Initialized"), style.brand(commandArgs[0]), commandArgs[1], style.muted("Base snapshot:"), style.hash(cid))
 		return err
 	case "status":
 		if len(commandArgs) != 0 {
@@ -271,36 +273,32 @@ func defaultWebDirectory() (string, error) {
 }
 
 func printUsage(out io.Writer) {
-	fmt.Fprintln(out, `Bonafile — decentralized project history backed by IPFS and Ethereum
-
-Usage:
-  bonafile [global flags] <command> [arguments]
-
-Commands:
-  services                 Start or stop Bonafile, its local app, and IPFS support
+	style := styleFor(out)
+	fmt.Fprintf(out, "%s  %s\n\n", style.brand("Bonafile"), style.muted("Decentralized project history backed by IPFS and Ethereum"))
+	fmt.Fprintf(out, "%s\n  bonafile [global flags] <command> [arguments]\n\n", style.heading("Usage:"))
+	fmt.Fprintf(out, "%s\n", style.heading("Commands:"))
+	fmt.Fprintln(out, `  services                 Start or stop Bonafile, its local app, and IPFS support
   clone <project-name>     Download a project into the current directory
   init <project> <folder>  Track an existing folder and store its base snapshot
   status                   Show staged, unstaged, and local commits for this checkout
-  stage [paths…]           Stage paths in this checkout (use --all for everything)
-  unstage [paths…]         Unstage paths in this checkout (use --all for everything)
+  stage [paths…]           Stage paths in this checkout (use --all to stage everything)
+  unstage [paths…]         Remove paths from the index (use --all to unstage everything)
   commit                   Create a local commit from staged changes in this checkout
   branch                   List branches for this checkout
-  checkout <branch>        Switch this folder to an accepted branch
+  checkout <branch>        Switch to an accepted branch
   log                      Show local commits for this checkout
   ipfs add <file>          Store a file in IPFS and print its CID
   ipfs cat <cid>           Write an IPFS object to stdout
-  version                  Print the CLI version
-
-Global flags (must precede the command):
-  --ipfs-api URL           Kubo RPC URL (default http://127.0.0.1:5001)
-  --chain-rpc URL          Ethereum RPC URL used by project and branch lookups
+  version                  Print the CLI version`)
+	fmt.Fprintf(out, "\n%s\n", style.heading("Global flags (must precede the command):"))
+	fmt.Fprintln(out, `  --ipfs-api URL           Kubo HTTP RPC base URL (default http://127.0.0.1:5001)
+  --chain-rpc URL          Ethereum JSON-RPC URL used by project and branch lookups
   --projects DIR           Local project registry (default per-user config directory)
   --timeout DURATION       Operation timeout (default 5m)
-  --listen ADDRESS         Web server address (default 127.0.0.1:8000)
+  --listen ADDRESS         Local web server address (default 127.0.0.1:8000)
   --web DIR                Web build directory (default src/webapp/build)
-  --web-origins ORIGINS    IPFS site origins allowed to use the local API
-
-Run 'bonafile <command> --help' for command-specific options.`)
+  --web-origins ORIGINS    IPFS site origins allowed to use the local API`)
+	fmt.Fprintf(out, "\n%s\n", style.muted("Run 'bonafile <command> --help' for command-specific options."))
 }
 
 func splitOrigins(value string) []string {
@@ -384,11 +382,12 @@ func runStage(ctx context.Context, service *project.Service, command string, arg
 	if err := service.Stage(ctx, name, paths, *all, command == "unstage"); err != nil {
 		return err
 	}
+	style := styleFor(stdout)
 	verb := "Staged"
 	if command == "unstage" {
 		verb = "Unstaged"
 	}
-	_, err = fmt.Fprintf(stdout, "%s changes in %s\n", verb, name)
+	_, err = fmt.Fprintf(stdout, "%s changes in %s\n", style.success(verb), style.brand(name))
 	return err
 }
 
@@ -416,7 +415,8 @@ func runCommit(ctx context.Context, service *project.Service, args []string, std
 	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(stdout, "[%s] %s\n", commit.ID, commit.Message)
+	style := styleFor(stdout)
+	_, err = fmt.Fprintf(stdout, "[%s] %s\n", style.hash(commit.ID), style.success(commit.Message))
 	return err
 }
 
@@ -464,7 +464,8 @@ func runCheckout(ctx context.Context, service *project.Service, args []string, r
 	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(stdout, "Switched to branch %s\nWorking directory: %s\n", branch, path)
+	style := styleFor(stdout)
+	_, err = fmt.Fprintf(stdout, "%s %s\n%s %s\n", style.success("Switched to branch"), style.brand(branch), style.muted("Working directory:"), path)
 	return err
 }
 
@@ -491,7 +492,8 @@ func runBranch(ctx context.Context, service *project.Service, args []string, rpc
 		return err
 	}
 	repository := repositoryName(currentName)
-	if _, err := fmt.Fprintf(stdout, "Branches for %s:\n", repository); err != nil {
+	style := styleFor(stdout)
+	if _, err := fmt.Fprintf(stdout, "%s %s\n", style.heading("Branches"), style.brand(repository)); err != nil {
 		return err
 	}
 	all := append([]string{repository}, branches...)
@@ -500,9 +502,12 @@ func runBranch(ctx context.Context, service *project.Service, args []string, rpc
 		if name != repository {
 			label = strings.TrimPrefix(name, repository+"@")
 		}
-		marker := "  "
+		marker := style.muted("  ")
 		if name == currentName {
-			marker = "* "
+			marker = style.success("* ")
+		}
+		if name == currentName {
+			label = style.success(label)
 		}
 		if _, err := fmt.Fprintf(stdout, "%s%s\n", marker, label); err != nil {
 			return err
@@ -548,19 +553,22 @@ func runClone(ctx context.Context, service *project.Service, args []string, rpcE
 	}
 	destination := filepath.Join(parent, name)
 	if result == project.Current {
-		_, err = fmt.Fprintf(stdout, "%s is already downloaded at %s\n", name, destination)
+		style := styleFor(stdout)
+		_, err = fmt.Fprintf(stdout, "%s is already downloaded at %s\n", style.warning(name), destination)
 		return err
 	}
-	_, err = fmt.Fprintf(stdout, "Cloned %s into %s\nRun `cd %q` to work in this checkout.\n", name, destination, destination)
+	style := styleFor(stdout)
+	_, err = fmt.Fprintf(stdout, "%s %s\n%s %s\n", style.success("Cloned"), style.brand(name), style.muted("Location:"), destination)
 	return err
 }
 
 func printStatus(out io.Writer, name string, status project.WorkStatus) error {
-	if _, err := fmt.Fprintf(out, "On project %s\n", name); err != nil {
+	style := styleFor(out)
+	if _, err := fmt.Fprintf(out, "%s %s\n", style.muted("On project"), style.brand(name)); err != nil {
 		return err
 	}
-	printChanges := func(title string, changes []project.PathChange) error {
-		if _, err := fmt.Fprintf(out, "\n%s (%d)\n", title, len(changes)); err != nil {
+	printChanges := func(title string, changes []project.PathChange, titleColor, defaultColor func(string) string) error {
+		if _, err := fmt.Fprintf(out, "\n%s %s\n", titleColor(title), style.muted(fmt.Sprintf("(%d)", len(changes)))); err != nil {
 			return err
 		}
 		for _, change := range changes {
@@ -568,28 +576,40 @@ func printStatus(out io.Writer, name string, status project.WorkStatus) error {
 			if change.Directory {
 				path += "/"
 			}
-			if _, err := fmt.Fprintf(out, "  %s %s\n", change.Kind, path); err != nil {
+			marker := "~"
+			markerColor := defaultColor
+			switch change.Kind {
+			case "added":
+				marker = "+"
+				markerColor = style.success
+			case "deleted":
+				marker = "-"
+				markerColor = style.error
+			case "modified":
+				markerColor = style.warning
+			}
+			if _, err := fmt.Fprintf(out, "  %s %s\n", markerColor(marker), path); err != nil {
 				return err
 			}
 		}
 		if len(changes) == 0 {
-			_, err := fmt.Fprintln(out, "  (none)")
+			_, err := fmt.Fprintln(out, "  "+style.muted("No changes"))
 			return err
 		}
 		return nil
 	}
-	if err := printChanges("Staged", status.Staged); err != nil {
+	if err := printChanges("Staged", status.Staged, style.success, style.success); err != nil {
 		return err
 	}
-	if err := printChanges("Unstaged", status.Unstaged); err != nil {
+	if err := printChanges("Unstaged", status.Unstaged, style.warning, style.warning); err != nil {
 		return err
 	}
 	if len(status.Commits) > 0 {
-		if _, err := fmt.Fprintf(out, "\nLocal commits (%d)\n", len(status.Commits)); err != nil {
+		if _, err := fmt.Fprintf(out, "\n%s %s\n", style.heading("Local commits"), style.muted(fmt.Sprintf("(%d)", len(status.Commits)))); err != nil {
 			return err
 		}
 		for _, commit := range status.Commits {
-			if _, err := fmt.Fprintf(out, "  %s %s\n", commit.ID, commit.Message); err != nil {
+			if _, err := fmt.Fprintf(out, "  %s %s\n", style.hash(commit.ID), commit.Message); err != nil {
 				return err
 			}
 		}
@@ -598,13 +618,14 @@ func printStatus(out io.Writer, name string, status project.WorkStatus) error {
 }
 
 func printLog(out io.Writer, commits []project.LocalCommit) error {
+	style := styleFor(out)
 	if len(commits) == 0 {
-		_, err := fmt.Fprintln(out, "No local commits.")
+		_, err := fmt.Fprintln(out, style.muted("No local commits."))
 		return err
 	}
 	for index := len(commits) - 1; index >= 0; index-- {
 		commit := commits[index]
-		if _, err := fmt.Fprintf(out, "commit %s\n    %s\n", commit.ID, commit.Message); err != nil {
+		if _, err := fmt.Fprintf(out, "%s %s\n    %s\n", style.muted("commit"), style.hash(commit.ID), style.success(commit.Message)); err != nil {
 			return err
 		}
 		if commit.Description != "" {
@@ -617,7 +638,11 @@ func printLog(out io.Writer, commits []project.LocalCommit) error {
 			if commit.Submitted {
 				state = "awaiting acceptance"
 			}
-			if _, err := fmt.Fprintf(out, "    %s · %s\n", commit.CID, state); err != nil {
+			stateColor := style.muted
+			if commit.Submitted {
+				stateColor = style.warning
+			}
+			if _, err := fmt.Fprintf(out, "    %s · %s\n", style.hash(commit.CID), stateColor(state)); err != nil {
 				return err
 			}
 		}

@@ -50,14 +50,15 @@ func runServicesMenu(ctx context.Context, operationTimeout time.Duration, contro
 			if err := restore(); err != nil {
 				return err
 			}
-			_, _ = fmt.Fprintf(output, "\nUpdating %s service...\n", titleCase(statuses[selected].Name))
+			style := styleFor(output)
+			_, _ = fmt.Fprintf(output, "\n%s %s…\n", style.muted("Updating"), style.brand(titleCase(statuses[selected].Name)))
 			operationContext, cancel := context.WithTimeout(ctx, operationTimeout)
 			message, actionErr := controller.Toggle(operationContext, statuses[selected].Name, !statuses[selected].Running)
 			cancel()
 			if actionErr != nil {
-				_, _ = fmt.Fprintf(output, "\nService update failed: %v\n", actionErr)
+				_, _ = fmt.Fprintf(output, "\n%s %v\n", style.error("Service update failed:"), actionErr)
 			} else {
-				_, _ = fmt.Fprintln(output, message)
+				_, _ = fmt.Fprintln(output, style.success(message))
 			}
 			statuses = controller.Status(ctx)
 			_, _ = fmt.Fprint(output, "\nPress Enter to return to the services list.")
@@ -71,27 +72,25 @@ func runServicesMenu(ctx context.Context, operationTimeout time.Duration, contro
 }
 
 func drawServices(output io.Writer, statuses []services.Status, selected int) error {
-	noColor := os.Getenv("NO_COLOR") != ""
-	if _, err := fmt.Fprint(output, "\033[H\033[2JBonafile Services\n\nEnter start/stop   r refresh   q quit\n\n"); err != nil {
+	style := styleFor(output)
+	if _, err := fmt.Fprintf(output, "\033[H\033[2J%s\n\n%s\n\n", style.brand("Bonafile Services"), style.muted("Enter start/stop   r refresh   q quit")); err != nil {
 		return err
 	}
 	for index, status := range statuses {
-		marker := "[OFF]"
+		marker := style.error("[OFF]")
 		if status.Running {
-			marker = "[ON]"
-		}
-		if !noColor {
-			color := "\033[31m"
-			if status.Running {
-				color = "\033[32m"
-			}
-			marker = color + marker + "\033[0m"
+			marker = style.success("[ON]")
 		}
 		prefix := "  "
 		if index == selected {
 			prefix = "> "
 		}
 		name := strings.ToUpper(status.Name[:1]) + status.Name[1:]
+		if index == selected {
+			name = style.brand(name)
+		} else {
+			name = style.muted(name)
+		}
 		if _, err := fmt.Fprintf(output, "%s%-10s %s  %s\n", prefix, name, marker, status.Details); err != nil {
 			return err
 		}
