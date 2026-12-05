@@ -132,6 +132,10 @@ func (c *Controller) Toggle(ctx context.Context, name string, enable bool) (stri
 
 func (c *Controller) setClient(ctx context.Context, enable bool) (string, error) {
 	if enable {
+		webDirectory, err := c.prepareWebDirectory(ctx)
+		if err != nil {
+			return "", err
+		}
 		if err := c.ensureIPFS(ctx); err != nil {
 			return "", err
 		}
@@ -149,9 +153,9 @@ func (c *Controller) setClient(ctx context.Context, enable bool) (string, error)
 			"--listen", c.options.ListenAddress,
 			"--projects", c.options.Projects,
 			"--timeout", c.options.Timeout.String(),
-			"--web", c.webDirectory(),
+			"--web", webDirectory,
 			"--web-origins", strings.Join(c.options.WebOrigins, ","),
-			"serve",
+			"run-client",
 		}
 		pid, err := c.process.Start("client", executable, arguments)
 		if err != nil {
@@ -242,14 +246,27 @@ func (c *Controller) ensureIPFS(ctx context.Context) error {
 	}
 	ticker := time.NewTicker(250 * time.Millisecond)
 	defer ticker.Stop()
+	var processExitSeen time.Time
+	var readinessError error
 	for {
 		if err := c.storage.Ready(ctx); err == nil {
 			return nil
+		} else {
+			readinessError = err
 		}
 		if _, running, err := c.process.Status("ipfs"); err != nil {
 			return err
 		} else if !running {
-			return fmt.Errorf("Kubo exited while starting; see %s", c.process.LogPath("ipfs"))
+			// Kubo may be managed by another tool, or its process may outlive the
+			// PID marker check. Give its RPC API a short grace period before
+			// treating startup as a failure (notably when the repo lock is held).
+			if processExitSeen.IsZero() {
+				processExitSeen = time.Now()
+			} else if time.Since(processExitSeen) >= 3*time.Second {
+				return fmt.Errorf("Kubo did not become available at %s: %v; see %s", c.options.Endpoint, readinessError, c.process.LogPath("ipfs"))
+			}
+		} else {
+			processExitSeen = time.Time{}
 		}
 		select {
 		case <-ctx.Done():

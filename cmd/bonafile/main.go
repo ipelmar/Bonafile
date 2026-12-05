@@ -51,6 +51,13 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if endpoint == "" {
 		endpoint = "http://127.0.0.1:5001"
 	}
+	if os.Getenv("BONAFILE_CONTRACT_DEPLOYMENT") == "" && os.Getenv("DECOMMIT_CONTRACT_DEPLOYMENT") == "" {
+		if manifest := findLocalDeploymentManifest(); manifest != "" {
+			_ = os.Setenv("BONAFILE_CONTRACT_DEPLOYMENT", manifest)
+		}
+	} else if os.Getenv("BONAFILE_CONTRACT_DEPLOYMENT") == "" {
+		_ = os.Setenv("BONAFILE_CONTRACT_DEPLOYMENT", os.Getenv("DECOMMIT_CONTRACT_DEPLOYMENT"))
+	}
 	projectsDirectory := defaultProjectsDirectory()
 	flags := flag.NewFlagSet("bonafile", flag.ContinueOnError)
 	flags.SetOutput(stderr)
@@ -58,7 +65,11 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	timeout := flags.Duration("timeout", 5*time.Minute, "operation timeout")
 	listen := flags.String("listen", "127.0.0.1:8000", "local web server address")
 	state := flags.String("projects", projectsDirectory, "local project registry directory")
-	web := flags.String("web", "internal/webapp/build", "React production build directory")
+	webDirectory, err := defaultWebDirectory()
+	if err != nil {
+		return err
+	}
+	web := flags.String("web", webDirectory, "React production build directory")
 	webOrigins := flags.String("web-origins", os.Getenv("BONAFILE_WEB_ORIGINS"), "comma-separated IPFS site origins allowed to use this local API")
 	flags.Usage = func() { printUsage(stderr) }
 	if err := flags.Parse(args); err != nil {
@@ -85,11 +96,11 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	command, commandArgs := args[0], args[1:]
-	if command == "serve" {
+	if command == "run-client" {
 		if len(commandArgs) == 0 {
 			return serve(ctx, *listen, *state, *web, splitOrigins(*webOrigins), *timeout, store, stderr)
 		}
-		return errors.New("serve does not accept arguments; use `bonafile services` for background services")
+		return errors.New("invalid internal client arguments")
 	}
 	if command == "ipfs" {
 		return runIPFS(ctx, commandArgs, *timeout, store, stdout, stderr)
@@ -160,6 +171,22 @@ func defaultProjectsDirectory() string {
 	if configured != "" {
 		return configured
 	}
+	if manifest := findLocalDeploymentManifest(); manifest != "" {
+		var deployment struct {
+			Address string `json:"address"`
+			ChainID int    `json:"chainId"`
+		}
+		if data, err := os.ReadFile(manifest); err == nil && json.Unmarshal(data, &deployment) == nil && deployment.ChainID == 31337 && len(deployment.Address) == 42 {
+			stateName := fmt.Sprintf("%d-%s", deployment.ChainID, strings.ToLower(deployment.Address))
+			if root := deploymentRepositoryRoot(manifest); root != "" {
+				return filepath.Join(root, "internal", "deployment-state", stateName)
+			}
+			base, err := os.UserConfigDir()
+			if err == nil {
+				return filepath.Join(base, "bonafile", "deployment-state", stateName)
+			}
+		}
+	}
 	if _, err := os.Stat(filepath.Join("internal", "state")); err == nil {
 		return filepath.Join("internal", "state")
 	}
@@ -170,6 +197,71 @@ func defaultProjectsDirectory() string {
 	return filepath.Join(base, "bonafile", "projects")
 }
 
+func findLocalDeploymentManifest() string {
+	if configured := os.Getenv("BONAFILE_CONTRACT_DEPLOYMENT"); configured != "" {
+		if info, err := os.Stat(configured); err == nil && info.Mode().IsRegular() {
+			return configured
+		}
+	}
+	if workingDirectory, err := os.Getwd(); err == nil {
+		for directory := workingDirectory; ; directory = filepath.Dir(directory) {
+			if manifest := newestLocalManifest(filepath.Join(directory, "internal", "contracts", "deployments")); manifest != "" {
+				return manifest
+			}
+			parent := filepath.Dir(directory)
+			if parent == directory {
+				break
+			}
+		}
+	}
+	if executable, err := os.Executable(); err == nil {
+		installed := filepath.Join(filepath.Dir(executable), "..", "share", "bonafile", "local-deployment.json")
+		if info, err := os.Stat(installed); err == nil && info.Mode().IsRegular() {
+			return filepath.Clean(installed)
+		}
+	}
+	return ""
+}
+
+func newestLocalManifest(directory string) string {
+	matches, _ := filepath.Glob(filepath.Join(directory, "localhost-local-*.json"))
+	if len(matches) == 0 {
+		return ""
+	}
+	latest := matches[0]
+	for _, candidate := range matches[1:] {
+		latestInfo, latestErr := os.Stat(latest)
+		candidateInfo, candidateErr := os.Stat(candidate)
+		if candidateErr == nil && (latestErr != nil || candidateInfo.ModTime().After(latestInfo.ModTime())) {
+			latest = candidate
+		}
+	}
+	return latest
+}
+
+func deploymentRepositoryRoot(manifest string) string {
+	root := filepath.Dir(filepath.Dir(filepath.Dir(filepath.Dir(manifest))))
+	if info, err := os.Stat(filepath.Join(root, "internal", "contracts", "hardhat.config.js")); err == nil && info.Mode().IsRegular() {
+		return root
+	}
+	return ""
+}
+
+func defaultWebDirectory() (string, error) {
+	if configured := os.Getenv("BONAFILE_WEB_DIR"); configured != "" {
+		return configured, nil
+	}
+	executable, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	installed := filepath.Join(filepath.Dir(executable), "..", "share", "bonafile", "webapp")
+	if info, err := os.Stat(filepath.Join(installed, "index.html")); err == nil && info.Mode().IsRegular() {
+		return filepath.Clean(installed), nil
+	}
+	return "internal/webapp/build", nil
+}
+
 func printUsage(out io.Writer) {
 	fmt.Fprintln(out, `Bonafile — decentralized project history backed by IPFS and Ethereum
 
@@ -178,7 +270,6 @@ Usage:
 
 Commands:
   services                 Choose background services for projects and the web app
-  serve                    Start the local API and web app in the foreground
   init <project> <folder>  Track an existing folder and store its base snapshot
   status [project]         Show staged, unstaged, and local commits
   stage [project] [paths…] Stage selected paths (use --all to stage everything)

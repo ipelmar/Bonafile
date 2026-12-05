@@ -20,20 +20,22 @@ Bonafile aims to provide a practical alternative to centralized code-hosting ser
 
 ## Quick start
 
-Requirements: Go 1.25.7+, Node.js 22+, npm, and [Kubo](https://docs.ipfs.tech/install/command-line/). A browser wallet is needed for on-chain actions.
+Requirements: Go 1.25.7+, Node.js 22+, npm, and [Kubo](https://docs.ipfs.tech/install/command-line/). For local contract testing, the test script installs and runs a Hardhat chain.
 
 ```sh
-./start.sh
+./test-local.sh 0xYourWalletAddress # optional: gives the address 1000 local test ETH
+./install.sh
+bonafile services
 ```
 
-The launcher builds the Go server and React app, connects to Kubo at `http://127.0.0.1:5001`, then serves the UI at [http://127.0.0.1:8000](http://127.0.0.1:8000). Set `BONAFILE_IPFS_API` to use another Kubo RPC endpoint. Stop the process with Ctrl+C.
+The local chain stays in the background. The installer builds the Go CLI and React app and installs them together under `~/.local`. In `bonafile services`, start **Client** and open [http://127.0.0.1:8000](http://127.0.0.1:8000). Start **Webapp** to publish and pin the UI on IPFS. `./start.sh` remains a shortcut for `./test-local.sh`.
 
 ## CLI
 
-Build or install the CLI from the repository root:
+The installer builds and installs the CLI and app:
 
 ```sh
-go install ./cmd/bonafile
+./install.sh
 bonafile --help
 ```
 
@@ -79,10 +81,9 @@ Pass `--projects <directory>` before a command to use a custom checkout registry
 
 ## Web app
 
-The React app lives in `internal/webapp`. To run its development server alongside the Go API:
+The React app lives in `internal/webapp`. For frontend development, first start **Client** in `bonafile services`, then run:
 
 ```sh
-go run ./cmd/bonafile serve
 npm --prefix internal/webapp start
 ```
 
