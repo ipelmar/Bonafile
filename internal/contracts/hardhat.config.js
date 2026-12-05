@@ -25,11 +25,12 @@ if (privateKey && !/^[a-fA-F0-9]{64}$/.test(privateKey)) {
 
 module.exports = {
   solidity: { version: solidity, settings: { viaIR: true, optimizer: { enabled: true, runs: 1 } } },
-  networks: rpcURL ? {
-    sepolia: {
+  networks: {
+    localhost: { chainId: 31337, url: process.env.LOCAL_RPC_URL || 'http://127.0.0.1:8545' },
+    ...(rpcURL ? { sepolia: {
       chainId: 11155111,
       url: rpcURL,
       accounts: privateKey ? [`0x${privateKey}`] : [],
-    },
-  } : {},
+    } } : {}),
+  },
 };

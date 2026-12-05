@@ -1,33 +1,43 @@
 # Bonafile
 
-Bonafile is a Go client for decentralized project history. It stores snapshots and patches in IPFS and uses the existing Decommit smart-contract interface for shared project history, branches, merges, and voting.
+[![CI](https://github.com/ipelmar/Bonafile/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/ipelmar/Bonafile/actions/workflows/ci.yml)
 
-The repository contains the command-line client, the local service used by the web app, the React wallet UI, and the updated Solidity source. Existing on-chain contract and event names remain compatible.
+Bonafile is an open-source, blockchain-based alternative to GitHub, built around peer-to-peer collaboration and censorship-resistant project history. Project snapshots and patches live on IPFS, while smart contracts coordinate shared history, branches, merges, and community review. The goal is to make code hosting more open and resilient by removing dependence on a single centralized platform.
 
-## What it does
+Bonafile is still in development. Its current design uses a local Go client and service, a React wallet interface, IPFS storage, and Solidity contracts. The repository contains the client, web app, and contract source; the existing Decommit contract interface is retained where applicable.
 
-- Track local project folders and store immutable snapshots in IPFS.
-- Review staged and unstaged changes, create local commits, and keep patch descriptions.
-- Publish commits and propose branch merges for token-weighted approval.
-- Check out branches into the local working folder while keeping branch indexes and commits under `.patches/`.
-- Stream local changes and contract events to the web UI over WebSockets.
+## Current features
+
+- Track local project folders and store snapshots and patches in IPFS.
+- Stage and unstage selected files, inspect working changes, and create commits with titles and descriptions.
+- Work with branches, switch or check out project history into the local folder, and keep local history data in `.patches/`.
+- Publish commits and propose branch merges for token-weighted community review. Voting power reflects token balances; voting does not spend tokens.
+- Use the browser wallet UI for on-chain actions and receive local file and contract updates over WebSockets.
+- Use the Go CLI for local project operations and direct IPFS access.
+- Publish and pin the static web app on IPFS, then keep a Kubo node online to seed it to other peers.
+
+## Project goals
+
+Bonafile aims to provide a practical alternative to centralized code-hosting services: familiar project and branch workflows, peer-to-peer content storage, and transparent on-chain coordination. The longer-term goal is to make it easier for contributors to host, review, and collaborate on projects without relying on one company or one platform to control access. Censorship resistance is a design goal; the project is experimental and does not yet guarantee availability or censorship-free operation.
 
 ## Quick start
 
-Requirements: Go 1.25.7+, Node.js 22+, npm, and [Kubo](https://docs.ipfs.tech/install/command-line/). A browser wallet is needed for on-chain actions.
+Requirements: Linux, Bash, Go 1.25.7+, Node.js 22+, npm, and [Kubo](https://docs.ipfs.tech/install/command-line/). For local contract testing, the test script installs and runs a Hardhat chain.
 
 ```sh
-./start.sh
+./test-local.sh 0xYourWalletAddress # optional: gives the address 1000 local test ETH
+./install.sh
+bonafile services
 ```
 
-The launcher builds the Go server and React app, connects to Kubo at `http://127.0.0.1:5001`, then serves the UI at [http://127.0.0.1:8000](http://127.0.0.1:8000). Set `BONAFILE_IPFS_API` to use another Kubo RPC endpoint. Stop the process with Ctrl+C.
+The local chain stays in the background. The installer builds the Go CLI and React app and installs them together under `~/.local`. In `bonafile services`, start **Client** and open [http://127.0.0.1:8000](http://127.0.0.1:8000). Start **Webapp** to publish and pin the UI on IPFS. `./start.sh` remains a shortcut for `./test-local.sh`.
 
 ## CLI
 
-Build or install the CLI from the repository root:
+The installer builds and installs the CLI and app:
 
 ```sh
-go install ./cmd/bonafile
+./install.sh
 bonafile --help
 ```
 
@@ -46,14 +56,36 @@ The CLI also accepts a project name explicitly, for example `bonafile status MyP
 
 `init` creates a local checkout and stores its base snapshot in IPFS. Use the wallet web app to create the on-chain project and to publish commits, vote, accept changes, and merge branches. The CLI includes `bonafile ipfs add <file>` and `bonafile ipfs cat <cid>` for direct IPFS access.
 
+### Manage background services
+
+Run one interactive menu for both background services:
+
+```sh
+bonafile services
+```
+
+Use ↑/↓ to select a service, Enter to start or stop it, `r` to refresh, and `q` to close the menu. Red means stopped; green means running.
+
+- **Client** starts the local Bonafile API and Kubo so your project content can be served from IPFS.
+- **Webapp** builds the React app, publishes it to IPFS, and pins it on this node. The menu shows its CID and gateway URL.
+
+The two services share Kubo. Bonafile starts Kubo when either service needs it and stops a CLI-managed Kubo process after both are off. Pinned content remains on disk when Kubo stops. If Kubo is already running outside Bonafile, the menu leaves its process under its existing manager.
+
+The IPFS-hosted app is static. Each visitor who wants to use local file and checkout features must run their own Bonafile client and allow the exact IPFS site origin. For example, with the printed `https://<CID>.ipfs.dweb.link` gateway URL:
+
+```sh
+bonafile --web-origins "https://YOUR_CID.ipfs.dweb.link" services
+```
+
+This keeps the local API bound to loopback and only allows the selected site origin. Pass multiple origins as a comma-separated list. The same setting can be supplied through `BONAFILE_WEB_ORIGINS`.
+
 Pass `--projects <directory>` before a command to use a custom checkout registry. `BONAFILE_PROJECTS` can set the same default for the CLI and server. The default registry is stored in the user’s Bonafile configuration directory. Each checkout keeps its metadata and local patch database in its own `.patches/` folder.
 
 ## Web app
 
-The React app lives in `internal/webapp`. To run its development server alongside the Go API:
+The React app lives in `internal/webapp`. For frontend development, first start **Client** in `bonafile services`, then run:
 
 ```sh
-go run ./cmd/bonafile serve
 npm --prefix internal/webapp start
 ```
 
@@ -65,11 +97,15 @@ The Solidity sources, Hardhat compiler setup, and contract package are in `inter
 
 Generated compiler artifacts, local chain deployments, credentials, and dependency directories are excluded from version control. Keep private keys and deployment credentials out of the repository.
 
+For a Sepolia deployment, copy `internal/contracts/.env.example` to `internal/contracts/.env`, set the RPC URL and deployer private key locally, then run `DEPLOYMENT_ID=dev-001 npm --prefix internal/contracts run deploy:sepolia`. Never commit the resulting `.env` file or deployment credentials.
+
 ## Source layout
 
 ```text
 cmd/bonafile/         CLI and local server entry point
 internal/ipfs/        Kubo HTTP RPC adapter
+internal/daemon/      Background client and Kubo process lifecycle
+internal/site/        IPFS web app publishing and local pin state
 internal/localapi/    Browser API and WebSocket event stream
 internal/patch/       Snapshot, history, and worktree patch format
 internal/project/     Local checkout, staging, commit, and branch operations

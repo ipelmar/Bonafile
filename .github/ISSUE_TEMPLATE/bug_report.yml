@@ -1,0 +1,40 @@
+name: Bug report
+description: Report a reproducible problem in Bonafile.
+title: "[Bug]: "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Please remove wallet secrets, private keys, and tokens from logs before sharing them.
+  - type: input
+    id: version
+    attributes:
+      label: Bonafile version or commit
+      placeholder: v0.2.0 or a commit hash
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, Go and Node versions, wallet, and network if relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: List the actions and commands that trigger the problem.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected and actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs or screenshots
+      render: text

@@ -1,10 +1,12 @@
+import { localAPIBase } from './apiBase';
+
 export async function localAPI(route, body) {
   const options = body === undefined ? {} : {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   };
-  const response = await fetch(`/api/${route}`, options);
+  const response = await fetch(`${localAPIBase()}/api/${route}`, options);
   const data = await response.json();
   if (!response.ok) {
     const error = data.error || (data['unsaved changes'] === 357
