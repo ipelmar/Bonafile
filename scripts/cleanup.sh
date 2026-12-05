@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 PREFIX=${PREFIX:-"${HOME}/.local"}
 BIN_DIR=${BIN_DIR:-"${PREFIX}/bin"}
 DATA_DIR=${DATA_DIR:-"${PREFIX}/share/bonafile"}
@@ -11,7 +11,7 @@ PROCESS_ONLY=false
 
 if [[ ${1:-} == -h || ${1:-} == --help ]]; then
   cat <<'USAGE'
-Usage: ./cleanup.sh [--processes-only]
+Usage: ./scripts/cleanup.sh [--processes-only]
 
 Stops Bonafile-managed services and the local test blockchain. By default it
 also removes the installed Bonafile executable and bundled web app. Project

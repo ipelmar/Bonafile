@@ -61,7 +61,7 @@ function formatEther(wei) {
 async function main() {
   const chainID = await rpc('eth_chainId');
   if (BigInt(chainID) !== 31337n) {
-    throw new Error(`Expected local chain 31337, received ${BigInt(chainID).toString()}. Start Bonafile with ./test-local.sh.`);
+    throw new Error(`Expected local chain 31337, received ${BigInt(chainID).toString()}. Start Bonafile with ./scripts/test-local.sh.`);
   }
 
   const currentBalance = BigInt(await rpc('eth_getBalance', [address, 'latest']));

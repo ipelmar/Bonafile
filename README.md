@@ -27,14 +27,14 @@ Bonafile aims to provide a practical alternative to centralized code-hosting ser
 Requirements: Linux, Bash, Go 1.25.7+, Node.js 22+, npm, and [Kubo](https://docs.ipfs.tech/install/command-line/). For local contract testing, the test script installs and runs a Hardhat chain.
 
 ```sh
-./test-local.sh 0xYourWalletAddress # optional: gives the address 1000 local test ETH
-./install.sh
+./scripts/test-local.sh 0xYourWalletAddress # optional: gives the address 1000 local test ETH
+./scripts/install.sh
 bonafile services
 ```
 
-The local chain stays in the background. The installer builds the Go CLI and React app and installs them together under `~/.local`. In `bonafile services`, press Enter to start the Bonafile stack; it starts Kubo, the local API, and the React app, then publishes and pins the app on IPFS. Press `q` to leave the menu while keeping the stack running. Open [http://127.0.0.1:8000](http://127.0.0.1:8000). Press Enter again in the menu to stop the stack. `./start.sh` remains a shortcut for `./test-local.sh`.
+The local chain stays in the background. The installer builds the Go CLI and React app and installs them together under `~/.local`. In `bonafile services`, press Enter to start the Bonafile stack; it starts Kubo, the local API, and the React app, then publishes and pins the app on IPFS. Press `q` to leave the menu while keeping the stack running. Open [http://127.0.0.1:8000](http://127.0.0.1:8000). Press Enter again in the menu to stop the stack. `./scripts/start.sh` remains a shortcut for `./scripts/test-local.sh`.
 
-To stop Bonafile-managed processes and remove the installed CLI and web app before reinstalling, run `./cleanup.sh`. It preserves project checkouts, `.patches` data, local registries, and Kubo's repository.
+To stop Bonafile-managed processes and remove the installed CLI and web app before reinstalling, run `./scripts/cleanup.sh`. It preserves project checkouts, `.patches` data, local registries, and Kubo's repository.
 
 On a running local chain, add a chosen amount of test ETH with `node src/contracts/scripts/fund-local-account.js <address> [amount-in-ETH]`.
 
@@ -43,7 +43,7 @@ On a running local chain, add a chosen amount of test ETH with `node src/contrac
 The installer builds and installs the CLI and app:
 
 ```sh
-./install.sh
+./scripts/install.sh
 bonafile --help
 ```
 
@@ -126,6 +126,7 @@ src/project/         Local checkout, staging, commit, and branch operations
 src/services/        Background service orchestration
 src/webapp/          React wallet interface
 src/contracts/       Solidity source and contract build files
+scripts/             Installation, local-chain, and cleanup commands
 ```
 
 ## Build
