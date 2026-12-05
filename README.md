@@ -1,5 +1,7 @@
 # Bonafile
 
+[![CI](https://github.com/ipelmar/Bonafile/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/ipelmar/Bonafile/actions/workflows/ci.yml)
+
 Bonafile is an open-source, blockchain-based alternative to GitHub, built around peer-to-peer collaboration and censorship-resistant project history. Project snapshots and patches live on IPFS, while smart contracts coordinate shared history, branches, merges, and community review. The goal is to make code hosting more open and resilient by removing dependence on a single centralized platform.
 
 Bonafile is still in development. Its current design uses a local Go client and service, a React wallet interface, IPFS storage, and Solidity contracts. The repository contains the client, web app, and contract source; the existing Decommit contract interface is retained where applicable.
@@ -20,7 +22,7 @@ Bonafile aims to provide a practical alternative to centralized code-hosting ser
 
 ## Quick start
 
-Requirements: Go 1.25.7+, Node.js 22+, npm, and [Kubo](https://docs.ipfs.tech/install/command-line/). For local contract testing, the test script installs and runs a Hardhat chain.
+Requirements: Linux, Bash, Go 1.25.7+, Node.js 22+, npm, and [Kubo](https://docs.ipfs.tech/install/command-line/). For local contract testing, the test script installs and runs a Hardhat chain.
 
 ```sh
 ./test-local.sh 0xYourWalletAddress # optional: gives the address 1000 local test ETH
@@ -94,6 +96,8 @@ The development server proxies `/api/*` to `127.0.0.1:8000`. The Go API publishe
 The Solidity sources, Hardhat compiler setup, and contract package are in `internal/contracts`. `RepositoryBranches.sol` and `MergeReview.sol` add branch history and commit or merge reviews while preserving the existing Decommit contract API. Reviews count each holder’s full token balance as voting power; votes do not consume tokens, and a majority accepts a review automatically.
 
 Generated compiler artifacts, local chain deployments, credentials, and dependency directories are excluded from version control. Keep private keys and deployment credentials out of the repository.
+
+For a Sepolia deployment, copy `internal/contracts/.env.example` to `internal/contracts/.env`, set the RPC URL and deployer private key locally, then run `DEPLOYMENT_ID=dev-001 npm --prefix internal/contracts run deploy:sepolia`. Never commit the resulting `.env` file or deployment credentials.
 
 ## Source layout
 

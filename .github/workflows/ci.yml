@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and validate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            internal/webapp/package-lock.json
+            internal/contracts/package-lock.json
+
+      - name: Check formatting
+        run: test -z "$(gofmt -l $(find cmd internal -type f -name '*.go'))"
+
+      - name: Vet and build Go client
+        run: |
+          go vet ./...
+          go build -buildvcs=false ./cmd/bonafile
+
+      - name: Build React app
+        run: |
+          npm --prefix internal/webapp ci
+          npm --prefix internal/webapp run build
+
+      - name: Compile smart contracts
+        run: |
+          npm --prefix internal/contracts ci
+          npm --prefix internal/contracts run compile
+
+      - name: Validate shell scripts
+        run: |
+          bash -n start.sh test-local.sh
+          bash -n install.sh

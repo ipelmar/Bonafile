@@ -7,9 +7,6 @@
 /coverage.out
 /coverage.html
 /test-results/
-**/*_test.go
-**/*.test.js
-/internal/contracts/test/
 coverage/
 playwright-report/
 .nyc_output/
@@ -39,14 +36,6 @@ venv/
 /internal/contracts/ignition/deployments/chain-*/
 /internal/contracts/ignition/deployments/hardhat-*/
 /internal/contracts/ignition/deployments/localhost-*/
-/internal/contracts/.env.example
-/internal/contracts/scripts/local-node.sh
-/internal/contracts/scripts/fund-local-account.js
-
-# Nested reference checkout and local scratch projects
-/Decommit/
-/fewfewfe/
-/sotrue/
 
 # Editors, operating systems, logs, and secrets
 .DS_Store
@@ -57,6 +46,3 @@ Thumbs.db
 .env
 .env.*
 !.env.example
-/internal/contracts/.env.example
-/internal/contracts/scripts/local-node.sh
-/internal/contracts/scripts/fund-local-account.js
