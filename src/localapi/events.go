@@ -13,7 +13,7 @@ import (
 
 	"github.com/fsnotify/fsnotify"
 	"github.com/gorilla/websocket"
-	"github.com/ipelmar/bonafile/internal/project"
+	"github.com/ipelmar/bonafile/src/project"
 )
 
 type liveEvent struct {

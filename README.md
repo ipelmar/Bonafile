@@ -36,7 +36,7 @@ The local chain stays in the background. The installer builds the Go CLI and Rea
 
 To stop Bonafile-managed processes and remove the installed CLI and web app before reinstalling, run `./cleanup.sh`. It preserves project checkouts, `.patches` data, local registries, and Kubo's repository.
 
-On a running local chain, add a chosen amount of test ETH with `node internal/contracts/scripts/fund-local-account.js <address> [amount-in-ETH]`.
+On a running local chain, add a chosen amount of test ETH with `node src/contracts/scripts/fund-local-account.js <address> [amount-in-ETH]`.
 
 ## CLI
 
@@ -96,42 +96,44 @@ Pass `--projects <directory>` before a command to use a custom checkout registry
 
 ## Web app
 
-The React app lives in `internal/webapp`. For frontend development, start the Bonafile stack in `bonafile services`, then run:
+The React app lives in `src/webapp`. For frontend development, start the Bonafile stack in `bonafile services`, then run:
 
 ```sh
-npm --prefix internal/webapp start
+npm --prefix src/webapp start
 ```
 
 The development server proxies `/api/*` to `127.0.0.1:8000`. The Go API publishes successful local changes and watches checkout files; the web app also subscribes to contract events so status, review queues, and commit history update without manual refresh.
 
 ## Smart contracts
 
-The Solidity sources, Hardhat compiler setup, and contract package are in `internal/contracts`. `RepositoryBranches.sol` and `MergeReview.sol` add branch history and commit or merge reviews while preserving deployed contract interfaces. Reviews count each holder’s full token balance as voting power; votes do not consume tokens, and a majority accepts a review automatically.
+The Solidity sources, Hardhat compiler setup, and contract package are in `src/contracts`. `RepositoryBranches.sol` and `MergeReview.sol` add branch history and commit or merge reviews while preserving deployed contract interfaces. Reviews count each holder’s full token balance as voting power; votes do not consume tokens, and a majority accepts a review automatically.
 
 Generated compiler artifacts, local chain deployments, credentials, and dependency directories are excluded from version control. Keep private keys and deployment credentials out of the repository.
 
-For a Sepolia deployment, copy `internal/contracts/.env.example` to `internal/contracts/.env`, set the RPC URL and deployer private key locally, then run `DEPLOYMENT_ID=dev-001 npm --prefix internal/contracts run deploy:sepolia`. Never commit the resulting `.env` file or deployment credentials.
+For a Sepolia deployment, copy `src/contracts/.env.example` to `src/contracts/.env`, set the RPC URL and deployer private key locally, then run `DEPLOYMENT_ID=dev-001 npm --prefix src/contracts run deploy:sepolia`. Never commit the resulting `.env` file or deployment credentials.
 
 ## Source layout
 
 ```text
 cmd/bonafile/         CLI and local server entry point
-internal/ipfs/        Kubo HTTP RPC adapter
-internal/daemon/      Background client and Kubo process lifecycle
-internal/site/        IPFS web app publishing and local pin state
-internal/localapi/    Browser API and WebSocket event stream
-internal/patch/       Snapshot, history, and worktree patch format
-internal/project/     Local checkout, staging, commit, and branch operations
-internal/webapp/      React wallet interface
-internal/contracts/   Solidity source and contract build files
+src/chain/           Ethereum contract read helpers
+src/ipfs/            Kubo HTTP RPC adapter
+src/daemon/          Background client and Kubo process lifecycle
+src/site/            IPFS web app publishing and local pin state
+src/localapi/        Browser API and WebSocket event stream
+src/patch/           Snapshot, history, and worktree patch format
+src/project/         Local checkout, staging, commit, and branch operations
+src/services/        Background service orchestration
+src/webapp/          React wallet interface
+src/contracts/       Solidity source and contract build files
 ```
 
 ## Build
 
 ```sh
 go build -buildvcs=false ./cmd/bonafile
-npm --prefix internal/webapp ci
-npm --prefix internal/webapp run build
+npm --prefix src/webapp ci
+npm --prefix src/webapp run build
 ```
 
 The Go client uses the documented [Kubo HTTP RPC API](https://docs.ipfs.tech/reference/kubo/rpc/). The browser wallet signs contract transactions; private keys are never handled by the Go client.

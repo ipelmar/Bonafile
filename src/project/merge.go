@@ -11,7 +11,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ipelmar/bonafile/internal/patch"
+	"github.com/ipelmar/bonafile/src/patch"
 )
 
 // CreateMergePatch builds a proposal against the target accepted history using

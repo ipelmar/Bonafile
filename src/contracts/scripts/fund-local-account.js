@@ -8,7 +8,7 @@ const amount = process.argv[3] || '10';
 const rpcURL = new URL(process.env.BONAFILE_LOCAL_RPC || 'http://127.0.0.1:8545');
 
 if (!address || !/^0x[0-9a-fA-F]{40}$/.test(address)) {
-  console.error('Usage: node internal/contracts/scripts/fund-local-account.js <address> [amount-in-ETH]');
+  console.error('Usage: node src/contracts/scripts/fund-local-account.js <address> [amount-in-ETH]');
   process.exit(2);
 }
 if (!/^(?:0|[1-9]\d*)(?:\.\d{1,18})?$/.test(amount) || /^0(?:\.0+)?$/.test(amount)) {

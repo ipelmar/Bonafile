@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ipelmar/bonafile/internal/patch"
+	"github.com/ipelmar/bonafile/src/patch"
 )
 
 type Conflicts struct {

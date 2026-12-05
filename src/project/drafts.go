@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ipelmar/bonafile/internal/patch"
+	"github.com/ipelmar/bonafile/src/patch"
 )
 
 func drafts(dir string) ([]string, error) {
