@@ -15,26 +15,26 @@ __pycache__/
 venv/
 
 # Local state, downloaded tools, and generated frontend assets
-/internal/state/
-/internal/deployment-state/
-/internal/tools/bin/
-/internal/webapp/build/
-/internal/webapp/node_modules/
-/internal/contracts/node_modules/
+/src/state/
+/src/deployment-state/
+/src/tools/bin/
+/src/webapp/build/
+/src/webapp/node_modules/
+/src/contracts/node_modules/
 /.bonafile-checkouts/
 **/node_modules/
 /.patches/
 **/.patches/
 
 # Solidity build and local deployment output
-/internal/contracts/artifacts/
-/internal/contracts/cache/
-/internal/contracts/coverage/
-/internal/contracts/typechain-types/
-/internal/contracts/deployments/
-/internal/contracts/ignition/deployments/chain-*/
-/internal/contracts/ignition/deployments/hardhat-*/
-/internal/contracts/ignition/deployments/localhost-*/
+/src/contracts/artifacts/
+/src/contracts/cache/
+/src/contracts/coverage/
+/src/contracts/typechain-types/
+/src/contracts/deployments/
+/src/contracts/ignition/deployments/chain-*/
+/src/contracts/ignition/deployments/hardhat-*/
+/src/contracts/ignition/deployments/localhost-*/
 
 # Editors, operating systems, logs, and secrets
 .DS_Store

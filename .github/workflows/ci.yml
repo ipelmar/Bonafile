@@ -29,11 +29,11 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: |
-            internal/webapp/package-lock.json
-            internal/contracts/package-lock.json
+            src/webapp/package-lock.json
+            src/contracts/package-lock.json
 
       - name: Check formatting
-        run: test -z "$(gofmt -l $(find cmd internal -type f -name '*.go'))"
+        run: test -z "$(gofmt -l $(find cmd src -type f -name '*.go'))"
 
       - name: Vet and build Go client
         run: |
@@ -42,13 +42,13 @@ jobs:
 
       - name: Build React app
         run: |
-          npm --prefix internal/webapp ci
-          npm --prefix internal/webapp run build
+          npm --prefix src/webapp ci
+          npm --prefix src/webapp run build
 
       - name: Compile smart contracts
         run: |
-          npm --prefix internal/contracts ci
-          npm --prefix internal/contracts run compile
+          npm --prefix src/contracts ci
+          npm --prefix src/contracts run compile
 
       - name: Validate shell scripts
         run: |

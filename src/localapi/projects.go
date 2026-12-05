@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/ipelmar/bonafile/internal/project"
+	"github.com/ipelmar/bonafile/src/project"
 )
 
 func registerProjects(mux *http.ServeMux, post registerPOST, service *project.Service, timeout time.Duration) {

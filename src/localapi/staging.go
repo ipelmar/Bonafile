@@ -5,7 +5,7 @@ import (
 	"io/fs"
 	"net/http"
 
-	"github.com/ipelmar/bonafile/internal/project"
+	"github.com/ipelmar/bonafile/src/project"
 )
 
 func registerStaging(post registerPOST, service *project.Service) {

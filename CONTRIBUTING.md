@@ -4,9 +4,9 @@ Thanks for helping improve Bonafile. Keep changes focused and preserve existing 
 
 ## Project structure
 
-- Go CLI and server: `cmd/bonafile` and `internal/`
-- React client: `internal/webapp`
-- Solidity sources and compiler setup: `internal/contracts`
+- Go CLI and server: `cmd/bonafile` and `src/`
+- React client: `src/webapp`
+- Solidity sources and compiler setup: `src/contracts`
 
 ## Before opening a pull request
 
@@ -20,10 +20,10 @@ The main CI checks can be run locally with:
 ```sh
 go vet ./...
 go build -buildvcs=false ./cmd/bonafile
-npm --prefix internal/webapp ci
-npm --prefix internal/webapp run build
-npm --prefix internal/contracts ci
-npm --prefix internal/contracts run compile
+npm --prefix src/webapp ci
+npm --prefix src/webapp run build
+npm --prefix src/contracts ci
+npm --prefix src/contracts run compile
 bash -n start.sh install.sh test-local.sh cleanup.sh
 ```
 

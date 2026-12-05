@@ -18,12 +18,12 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/ipelmar/bonafile/internal/chain"
-	"github.com/ipelmar/bonafile/internal/daemon"
-	"github.com/ipelmar/bonafile/internal/ipfs"
-	"github.com/ipelmar/bonafile/internal/localapi"
-	"github.com/ipelmar/bonafile/internal/project"
-	"github.com/ipelmar/bonafile/internal/services"
+	"github.com/ipelmar/bonafile/src/chain"
+	"github.com/ipelmar/bonafile/src/daemon"
+	"github.com/ipelmar/bonafile/src/ipfs"
+	"github.com/ipelmar/bonafile/src/localapi"
+	"github.com/ipelmar/bonafile/src/project"
+	"github.com/ipelmar/bonafile/src/services"
 )
 
 const version = "0.2.0"
@@ -98,7 +98,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		if len(commandArgs) == 0 {
 			return serve(ctx, *listen, *state, *web, splitOrigins(*webOrigins), *timeout, store, stderr)
 		}
-		return errors.New("invalid internal client arguments")
+		return errors.New("invalid run-client arguments")
 	}
 	if command == "ipfs" {
 		return runIPFS(ctx, commandArgs, *timeout, store, stdout, stderr)
@@ -182,7 +182,7 @@ func defaultProjectsDirectory() string {
 		if data, err := os.ReadFile(manifest); err == nil && json.Unmarshal(data, &deployment) == nil && deployment.ChainID == 31337 && len(deployment.Address) == 42 {
 			stateName := fmt.Sprintf("%d-%s", deployment.ChainID, strings.ToLower(deployment.Address))
 			if root := deploymentRepositoryRoot(manifest); root != "" {
-				return filepath.Join(root, "internal", "deployment-state", stateName)
+				return filepath.Join(root, "src", "deployment-state", stateName)
 			}
 			base, err := os.UserConfigDir()
 			if err == nil {
@@ -190,8 +190,8 @@ func defaultProjectsDirectory() string {
 			}
 		}
 	}
-	if _, err := os.Stat(filepath.Join("internal", "state")); err == nil {
-		return filepath.Join("internal", "state")
+	if _, err := os.Stat(filepath.Join("src", "state")); err == nil {
+		return filepath.Join("src", "state")
 	}
 	base, err := os.UserConfigDir()
 	if err != nil {
@@ -208,7 +208,7 @@ func findLocalDeploymentManifest() string {
 	}
 	if workingDirectory, err := os.Getwd(); err == nil {
 		for directory := workingDirectory; ; directory = filepath.Dir(directory) {
-			if manifest := newestLocalManifest(filepath.Join(directory, "internal", "contracts", "deployments")); manifest != "" {
+			if manifest := newestLocalManifest(filepath.Join(directory, "src", "contracts", "deployments")); manifest != "" {
 				return manifest
 			}
 			parent := filepath.Dir(directory)
@@ -244,7 +244,7 @@ func newestLocalManifest(directory string) string {
 
 func deploymentRepositoryRoot(manifest string) string {
 	root := filepath.Dir(filepath.Dir(filepath.Dir(filepath.Dir(manifest))))
-	if info, err := os.Stat(filepath.Join(root, "internal", "contracts", "hardhat.config.js")); err == nil && info.Mode().IsRegular() {
+	if info, err := os.Stat(filepath.Join(root, "src", "contracts", "hardhat.config.js")); err == nil && info.Mode().IsRegular() {
 		return root
 	}
 	return ""
@@ -262,7 +262,7 @@ func defaultWebDirectory() (string, error) {
 	if info, err := os.Stat(filepath.Join(installed, "index.html")); err == nil && info.Mode().IsRegular() {
 		return filepath.Clean(installed), nil
 	}
-	return "internal/webapp/build", nil
+	return "src/webapp/build", nil
 }
 
 func printUsage(out io.Writer) {
@@ -290,7 +290,7 @@ Global flags (must precede the command):
   --projects DIR           Local project registry (default per-user config directory)
   --timeout DURATION       Operation timeout (default 5m)
   --listen ADDRESS         Web server address (default 127.0.0.1:8000)
-  --web DIR                Web build directory (default internal/webapp/build)
+  --web DIR                Web build directory (default src/webapp/build)
   --web-origins ORIGINS    IPFS site origins allowed to use the local API
 
 Run 'bonafile <command> --help' for command-specific options.`)

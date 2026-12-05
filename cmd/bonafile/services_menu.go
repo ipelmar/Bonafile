@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ipelmar/bonafile/internal/services"
+	"github.com/ipelmar/bonafile/src/services"
 )
 
 func runServicesMenu(ctx context.Context, operationTimeout time.Duration, controller *services.Controller, input *os.File, output io.Writer) error {

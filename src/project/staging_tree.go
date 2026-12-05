@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/ipelmar/bonafile/internal/patch"
+	"github.com/ipelmar/bonafile/src/patch"
 )
 
 // localPatchStore replays staged and committed payloads without publishing them.

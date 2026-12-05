@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ipelmar/bonafile/internal/project"
+	"github.com/ipelmar/bonafile/src/project"
 )
 
 type registerPOST func(string, action)

@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ipelmar/bonafile/internal/daemon"
-	"github.com/ipelmar/bonafile/internal/site"
+	"github.com/ipelmar/bonafile/src/daemon"
+	"github.com/ipelmar/bonafile/src/site"
 )
 
 const (
@@ -270,7 +270,7 @@ func (c *Controller) ipfsBinary() (string, error) {
 		return binary, nil
 	}
 	if c.root != "" {
-		binary := filepath.Join(c.root, "internal", "tools", "bin", "ipfs")
+		binary := filepath.Join(c.root, "src", "tools", "bin", "ipfs")
 		if info, err := os.Stat(binary); err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0111 != 0 {
 			return binary, nil
 		}
@@ -286,7 +286,7 @@ func (c *Controller) prepareWebDirectory(ctx context.Context) (string, error) {
 		}
 		return directory, nil
 	}
-	webSource := filepath.Join(c.root, "internal", "webapp")
+	webSource := filepath.Join(c.root, "src", "webapp")
 	if err := c.installWebDependencies(ctx, webSource); err != nil {
 		return "", err
 	}
@@ -331,7 +331,7 @@ func (c *Controller) webBuildEnvironment(ctx context.Context, directory string) 
 	values := map[string]string{"BUILD_PATH": directory}
 	manifest := os.Getenv("BONAFILE_CONTRACT_DEPLOYMENT")
 	if manifest != "" {
-		configScript := filepath.Join(c.root, "internal", "contracts", "scripts", "client-config.js")
+		configScript := filepath.Join(c.root, "src", "contracts", "scripts", "client-config.js")
 		for key, field := range map[string]string{
 			"REACT_APP_CONTRACT_ADDRESS":  "address",
 			"REACT_APP_CONTRACT_ABI":      "abi",
@@ -373,7 +373,7 @@ func findRepositoryRoot(workingDirectory, webDirectory string) string {
 	for _, candidate := range candidates {
 		for directory := candidate; ; directory = filepath.Dir(directory) {
 			if fileExists(filepath.Join(directory, "cmd", "bonafile", "main.go")) &&
-				fileExists(filepath.Join(directory, "internal", "webapp", "package.json")) {
+				fileExists(filepath.Join(directory, "src", "webapp", "package.json")) {
 				return directory
 			}
 			parent := filepath.Dir(directory)

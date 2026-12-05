@@ -47,7 +47,7 @@ is_target_process() {
   command_line=$(tr '\0' ' ' <"/proc/${pid}/cmdline")
   [[ $command_line == *"hardhat node"* ]] || return 1
   working_directory=$(readlink -f "/proc/${pid}/cwd" 2>/dev/null || true)
-  [[ $working_directory == */internal/contracts ]]
+  [[ $working_directory == */src/contracts ]]
 }
 
 stop_managed_process() {

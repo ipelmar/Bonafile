@@ -8,7 +8,7 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/ipelmar/bonafile/internal/patch"
+	"github.com/ipelmar/bonafile/src/patch"
 )
 
 func (s *Service) Update(ctx context.Context, name string, changes []string, resolution Resolution) error {
