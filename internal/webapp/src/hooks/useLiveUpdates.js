@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { liveEventsURL } from '../utils/apiBase';
 
 const contractEvents = [
   'BranchCreated', 'RepositoryForked', 'CommitProposed', 'CommitAccepted',
@@ -30,8 +31,7 @@ export default function useLiveUpdates(name, contract, onChange) {
 
     const connect = () => {
       if (stopped) return;
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      socket = new WebSocket(`${protocol}//${window.location.host}/api/events`);
+      socket = new WebSocket(liveEventsURL());
       socket.onopen = () => { reconnectDelay = 500; };
       socket.onmessage = message => {
         try { notify(JSON.parse(message.data)); } catch (_) { /* Ignore malformed events. */ }

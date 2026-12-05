@@ -14,9 +14,15 @@ import (
 
 type registerPOST func(string, action)
 
-func New(service *project.Service, web fs.FS, timeout time.Duration) http.Handler {
+func New(service *project.Service, web fs.FS, timeout time.Duration, configuredOrigins ...string) http.Handler {
 	mux := http.NewServeMux()
-	hub := newEventHub()
+	allowedOrigins := make(map[string]struct{}, len(configuredOrigins))
+	for _, configured := range configuredOrigins {
+		if origin, ok := normalizeOrigin(configured); ok {
+			allowedOrigins[origin] = struct{}{}
+		}
+	}
+	hub := newEventHub(allowedOrigins)
 	post := func(path string, do action) {
 		mutations := map[string]bool{
 			"upload": true, "download_project": true, "accept_change": true, "accept_remove": true,
@@ -51,7 +57,7 @@ func New(service *project.Service, web fs.FS, timeout time.Duration) http.Handle
 	if web != nil {
 		watchWorkspaces(service, hub)
 	}
-	return localOnly(mux)
+	return localOnly(mux, allowedOrigins)
 }
 
 func loopback(host string) bool {
@@ -66,20 +72,43 @@ func loopback(host string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
-func localOnly(next http.Handler) http.Handler {
+func localOnly(next http.Handler, configured map[string]struct{}) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !loopback(r.Host) {
 			http.Error(w, "use a loopback address", http.StatusForbidden)
 			return
 		}
 		if source := r.Header.Get("Origin"); source != "" {
-			origin, err := url.Parse(source)
-			if err != nil || !loopback(origin.Host) || origin.Scheme != "http" {
+			origin, ok := normalizeOrigin(source)
+			_, explicitlyAllowed := configured[origin]
+			parsed, parseErr := url.Parse(source)
+			isLoopbackOrigin := parseErr == nil && parsed.Scheme == "http" && loopback(parsed.Host)
+			if !ok || (!isLoopbackOrigin && !explicitlyAllowed) {
 				http.Error(w, "origin not allowed", http.StatusForbidden)
+				return
+			}
+			w.Header().Set("Access-Control-Allow-Origin", source)
+			w.Header().Add("Vary", "Origin")
+			if r.Method == http.MethodOptions {
+				w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+				w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+				if strings.EqualFold(r.Header.Get("Access-Control-Request-Private-Network"), "true") {
+					w.Header().Set("Access-Control-Allow-Private-Network", "true")
+				}
+				w.WriteHeader(http.StatusNoContent)
 				return
 			}
 		}
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		next.ServeHTTP(w, r)
 	})
+}
+
+func normalizeOrigin(value string) (string, bool) {
+	parsed, err := url.Parse(strings.TrimSpace(value))
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" ||
+		parsed.User != nil || parsed.Path != "" || parsed.RawQuery != "" || parsed.Fragment != "" {
+		return "", false
+	}
+	return strings.ToLower(parsed.Scheme + "://" + parsed.Host), true
 }

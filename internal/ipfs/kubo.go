@@ -51,6 +51,28 @@ func (k *Kubo) request(ctx context.Context, method string, args url.Values, body
 	return resp, nil
 }
 
+// Ready checks that the configured Kubo HTTP API is accepting requests.
+func (k *Kubo) Ready(ctx context.Context) error {
+	resp, err := k.request(ctx, "version", nil, nil, "")
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	_, err = io.Copy(io.Discard, resp.Body)
+	return err
+}
+
+// Shutdown requests that a local Kubo daemon stop.
+func (k *Kubo) Shutdown(ctx context.Context) error {
+	resp, err := k.request(ctx, "shutdown", nil, nil, "")
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	_, err = io.Copy(io.Discard, resp.Body)
+	return err
+}
+
 // Kubo validates the binary CID. Require a single alphanumeric token so the
 // argument cannot be interpreted as an IPFS path or an IPNS name.
 func validCIDToken(value string) bool {

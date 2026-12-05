@@ -15,8 +15,10 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
+	"github.com/ipelmar/bonafile/internal/daemon"
 	"github.com/ipelmar/bonafile/internal/ipfs"
 	"github.com/ipelmar/bonafile/internal/localapi"
 	"github.com/ipelmar/bonafile/internal/project"
@@ -25,8 +27,15 @@ import (
 const version = "0.2.0"
 
 func main() {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	defer func() {
+		if process := os.Getenv("BONAFILE_MANAGED_PROCESS"); process != "" {
+			if manager, err := daemon.New(); err == nil {
+				manager.RemoveIfSelf(process)
+			}
+		}
+	}()
 	if err := run(ctx, os.Args[1:], os.Stdout, os.Stderr); err != nil && !errors.Is(err, flag.ErrHelp) {
 		fmt.Fprintln(os.Stderr, "bonafile:", err)
 		os.Exit(1)
@@ -49,6 +58,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	listen := flags.String("listen", "127.0.0.1:8000", "local web server address")
 	state := flags.String("projects", projectsDirectory, "local project registry directory")
 	web := flags.String("web", "internal/webapp/build", "React production build directory")
+	webOrigins := flags.String("web-origins", os.Getenv("BONAFILE_WEB_ORIGINS"), "comma-separated IPFS site origins allowed to use this local API")
 	flags.Usage = func() { printUsage(stderr) }
 	if err := flags.Parse(args); err != nil {
 		return err
@@ -75,13 +85,40 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	}
 	command, commandArgs := args[0], args[1:]
 	if command == "serve" {
-		if len(commandArgs) != 0 {
-			return errors.New("serve does not accept positional arguments")
+		if len(commandArgs) == 0 {
+			return serve(ctx, *listen, *state, *web, splitOrigins(*webOrigins), *timeout, store, stderr)
 		}
-		return serve(ctx, *listen, *state, *web, *timeout, store, stderr)
+		if len(commandArgs) == 1 {
+			var action string
+			switch commandArgs[0] {
+			case "--background":
+				action = "start"
+			case "--stop":
+				action = "stop"
+			case "--status":
+				action = "status"
+			}
+			if action != "" {
+				return runClient([]string{action}, endpoint, *listen, *state, *web, timeout.String(), *webOrigins, stdout)
+			}
+		}
+		return errors.New("usage: bonafile serve [--background|--stop|--status]")
+	}
+	if command == "client" {
+		return runClient(commandArgs, endpoint, *listen, *state, *web, timeout.String(), *webOrigins, stdout)
+	}
+	if command == "web" {
+		operationContext, cancel := context.WithTimeout(ctx, *timeout)
+		defer cancel()
+		return runWeb(operationContext, commandArgs, *web, store, stdout)
 	}
 	if command == "ipfs" {
-		return runIPFS(ctx, commandArgs, *timeout, store, stdout, stderr)
+		operationContext, cancel := context.WithTimeout(ctx, *timeout)
+		defer cancel()
+		if len(commandArgs) > 0 && commandArgs[0] == "seed" {
+			return runSeed(operationContext, commandArgs[1:], endpoint, store, stdout)
+		}
+		return runIPFS(operationContext, commandArgs, *timeout, store, stdout, stderr)
 	}
 	service, err := project.New(*state, store)
 	if err != nil {
@@ -157,6 +194,10 @@ Usage:
 
 Commands:
   serve                    Start the local API and web client
+  client start|stop|status Manage the local client in the background
+  ipfs seed on|off|status  Start or stop local Kubo content seeding
+  web publish [build-dir]  Publish the built web app to IPFS
+  web support on|off|status Pin or unpin the published web app
   init <project> <folder>  Track an existing folder and store its base snapshot
   status [project]         Show staged, unstaged, and local commits
   stage [project] [paths…] Stage selected paths (use --all to stage everything)
@@ -173,8 +214,22 @@ Global flags (must precede the command):
   --timeout DURATION       Operation timeout (default 5m)
   --listen ADDRESS         Web server address (default 127.0.0.1:8000)
   --web DIR                Web build directory (default internal/webapp/build)
+  --web-origins ORIGINS    Comma-separated IPFS site origins allowed to use the local API
 
 Run 'bonafile <command> --help' for command-specific options.`)
+}
+
+func splitOrigins(value string) []string {
+	if strings.TrimSpace(value) == "" {
+		return nil
+	}
+	var origins []string
+	for _, origin := range strings.Split(value, ",") {
+		if origin = strings.TrimSpace(origin); origin != "" {
+			origins = append(origins, origin)
+		}
+	}
+	return origins
 }
 
 func projectArgument(args []string) (string, error) {
@@ -381,7 +436,7 @@ func runIPFS(ctx context.Context, args []string, timeout time.Duration, store *i
 	return err
 }
 
-func serve(ctx context.Context, address, dataDir, webDir string, timeout time.Duration, storage *ipfs.Kubo, log io.Writer) error {
+func serve(ctx context.Context, address, dataDir, webDir string, allowedOrigins []string, timeout time.Duration, storage *ipfs.Kubo, log io.Writer) error {
 	host, _, err := net.SplitHostPort(address)
 	if err != nil {
 		return err
@@ -402,7 +457,7 @@ func serve(ctx context.Context, address, dataDir, webDir string, timeout time.Du
 		return err
 	}
 	server := &http.Server{
-		Handler:           localapi.New(service, web, timeout),
+		Handler:           localapi.New(service, web, timeout, allowedOrigins...),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		IdleTimeout:       60 * time.Second,

@@ -12,6 +12,7 @@ Bonafile is still in development. Its current design uses a local Go client and 
 - Publish commits and propose branch merges for token-weighted community review. Voting power reflects token balances; voting does not spend tokens.
 - Use the browser wallet UI for on-chain actions and receive local file and contract updates over WebSockets.
 - Use the Go CLI for local project operations and direct IPFS access.
+- Publish and pin the static web app on IPFS, then keep a Kubo node online to seed it to other peers.
 
 ## Project goals
 
@@ -51,6 +52,55 @@ The CLI also accepts a project name explicitly, for example `bonafile status MyP
 
 `init` creates a local checkout and stores its base snapshot in IPFS. Use the wallet web app to create the on-chain project and to publish commits, vote, accept changes, and merge branches. The CLI includes `bonafile ipfs add <file>` and `bonafile ipfs cat <cid>` for direct IPFS access.
 
+### Run the client and seed IPFS in the background
+
+The local Bonafile API can run independently in the background:
+
+```sh
+bonafile client start
+bonafile client status
+bonafile client stop
+```
+
+Kubo seeding is a separate switch. Starting it keeps the local IPFS node online, including any content pinned on that node:
+
+```sh
+bonafile ipfs seed on
+bonafile ipfs seed status
+bonafile ipfs seed off
+```
+
+Kubo must be installed and available as `ipfs`. On first use, initialize its local repository once with `ipfs init`. Seeding off stops Kubo but leaves pinned content on disk for the next time the node starts.
+
+### Publish and support the web app on IPFS
+
+Build the React app, start Kubo, and publish its static build:
+
+```sh
+npm --prefix internal/webapp ci
+npm --prefix internal/webapp run build
+bonafile ipfs seed on
+bonafile web publish
+```
+
+The command prints an `ipfs://` CID and a gateway URL. Publishing pins the build locally. Use these commands to check or change whether this node supports the published app:
+
+```sh
+bonafile web support status
+bonafile web support off
+bonafile web support on
+```
+
+Keep `bonafile ipfs seed on` running for this node to serve its pinned content to IPFS peers. Turning support off removes this node's pin; it does not remove copies held by other peers.
+
+The IPFS-hosted app is static. Each visitor who wants to use local file and checkout features must run the Bonafile client on their own computer and allow the exact IPFS site origin. For example, with the printed `https://<CID>.ipfs.dweb.link` gateway URL:
+
+```sh
+bonafile --web-origins "https://YOUR_CID.ipfs.dweb.link" client start
+```
+
+This keeps the local API bound to loopback and only allows the selected site origin. Pass multiple origins as a comma-separated list. The same setting can be supplied through `BONAFILE_WEB_ORIGINS`.
+
 Pass `--projects <directory>` before a command to use a custom checkout registry. `BONAFILE_PROJECTS` can set the same default for the CLI and server. The default registry is stored in the user’s Bonafile configuration directory. Each checkout keeps its metadata and local patch database in its own `.patches/` folder.
 
 ## Web app
@@ -75,6 +125,8 @@ Generated compiler artifacts, local chain deployments, credentials, and dependen
 ```text
 cmd/bonafile/         CLI and local server entry point
 internal/ipfs/        Kubo HTTP RPC adapter
+internal/daemon/      Background client and Kubo process lifecycle
+internal/site/        IPFS web app publishing and local pin state
 internal/localapi/    Browser API and WebSocket event stream
 internal/patch/       Snapshot, history, and worktree patch format
 internal/project/     Local checkout, staging, commit, and branch operations

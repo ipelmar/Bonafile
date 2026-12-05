@@ -13,9 +13,13 @@ import LandingPage from './pages/LandingPage';
 
 import {
   BrowserRouter,
+  HashRouter,
   Routes,
   Route
 } from "react-router-dom";
+
+const isLocalHost = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(window.location.hostname.toLowerCase());
+const AppRouter = isLocalHost ? BrowserRouter : HashRouter;
 
 function AppRoutes() {
   const { checkingWallet, isConnected, networkMismatch, networkName, networkRPC, chainId, expectedChain, switchNetwork } = useWallet();
@@ -62,8 +66,8 @@ function AppRoutes() {
 const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render(
   <WalletProvider>
-    <BrowserRouter>
+    <AppRouter>
       <AppRoutes />
-    </BrowserRouter>
+    </AppRouter>
   </WalletProvider>
 );

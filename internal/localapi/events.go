@@ -32,17 +32,28 @@ type eventHub struct {
 	mu      sync.Mutex
 	clients map[*eventClient]struct{}
 	upgrade websocket.Upgrader
+	origins map[string]struct{}
 }
 
-func newEventHub() *eventHub {
+func newEventHub(origins map[string]struct{}) *eventHub {
 	return &eventHub{
 		clients: make(map[*eventClient]struct{}),
+		origins: origins,
 		upgrade: websocket.Upgrader{
 			ReadBufferSize:  1024,
 			WriteBufferSize: 1024,
 			CheckOrigin: func(r *http.Request) bool {
-				origin, err := url.Parse(r.Header.Get("Origin"))
-				return err == nil && origin.Scheme == "http" && loopback(origin.Host)
+				source := r.Header.Get("Origin")
+				origin, ok := normalizeOrigin(source)
+				if !ok {
+					return false
+				}
+				parsed, err := url.Parse(source)
+				if err == nil && parsed.Scheme == "http" && loopback(parsed.Host) {
+					return true
+				}
+				_, allowed := origins[origin]
+				return allowed
 			},
 		},
 	}
