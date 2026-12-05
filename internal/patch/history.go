@@ -14,7 +14,7 @@ import (
 	"strings"
 )
 
-// Store is the subset of UnixFS used by the Decommit patch format.
+// Store is the subset of UnixFS used by Bonafile's patch format.
 type Store interface {
 	CatPath(context.Context, string, string, io.Writer) error
 	Links(context.Context, string, string) (map[string]string, error)

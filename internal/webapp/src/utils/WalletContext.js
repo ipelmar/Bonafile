@@ -5,7 +5,7 @@ import { CONTRACT_ADDRESS, CONTRACT_ABI } from './SmartContract';
 const WalletContext = createContext();
 const expectedChain = Number(process.env.REACT_APP_CONTRACT_CHAIN_ID) || null;
 const supportedNetworks = {
-  31337: { chainName: 'Decommit Local', rpcUrls: ['http://127.0.0.1:8545'] },
+  31337: { chainName: 'Bonafile Local', rpcUrls: ['http://127.0.0.1:8545'] },
   11155111: { chainName: 'Sepolia', rpcUrls: ['https://ethereum-sepolia-rpc.publicnode.com'] },
 };
 
@@ -104,7 +104,7 @@ export function WalletProvider({ children }) {
   }, [ethereum]);
 
   const connectWallet = useCallback(async ({ reauthorize = false } = {}) => {
-    if (!ethereum) throw new Error('Open Decommit in a browser with an Ethereum wallet.');
+    if (!ethereum) throw new Error('Open Bonafile in a browser with an Ethereum wallet.');
     let method = 'eth_requestAccounts';
     if (reauthorize) {
       try {
@@ -115,7 +115,7 @@ export function WalletProvider({ children }) {
       }
     }
     const accounts = await ethereum.request({ method });
-    if (!accounts[0]) throw new Error('Unlock your wallet and authorize Decommit.');
+    if (!accounts[0]) throw new Error('Unlock your wallet and authorize Bonafile.');
     ++sessionVersion.current;
     disconnected.current = false;
     setAccount(accounts[0]);
@@ -125,7 +125,7 @@ export function WalletProvider({ children }) {
   const checkTransactionAccount = useCallback(async () => {
     const accounts = await ethereum.request({ method: 'eth_accounts' });
     if (!accounts[0] || accounts[0].toLowerCase() !== account?.toLowerCase()) {
-      throw Object.assign(new Error('The selected wallet account is not authorized for Decommit.'), { code: 4100 });
+      throw Object.assign(new Error('The selected wallet account is not authorized for Bonafile.'), { code: 4100 });
     }
   }, [ethereum, account]);
 

@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/ipelmar/bonafile/internal/chain"
 	"github.com/ipelmar/bonafile/internal/daemon"
 	"github.com/ipelmar/bonafile/internal/ipfs"
 	"github.com/ipelmar/bonafile/internal/localapi"
@@ -46,22 +47,19 @@ func main() {
 func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	endpoint := os.Getenv("BONAFILE_IPFS_API")
 	if endpoint == "" {
-		endpoint = os.Getenv("DECOMMIT_IPFS_API")
-	}
-	if endpoint == "" {
 		endpoint = "http://127.0.0.1:5001"
 	}
-	if os.Getenv("BONAFILE_CONTRACT_DEPLOYMENT") == "" && os.Getenv("DECOMMIT_CONTRACT_DEPLOYMENT") == "" {
+	if os.Getenv("BONAFILE_CONTRACT_DEPLOYMENT") == "" {
 		if manifest := findLocalDeploymentManifest(); manifest != "" {
 			_ = os.Setenv("BONAFILE_CONTRACT_DEPLOYMENT", manifest)
 		}
-	} else if os.Getenv("BONAFILE_CONTRACT_DEPLOYMENT") == "" {
-		_ = os.Setenv("BONAFILE_CONTRACT_DEPLOYMENT", os.Getenv("DECOMMIT_CONTRACT_DEPLOYMENT"))
 	}
 	projectsDirectory := defaultProjectsDirectory()
+	chainEndpoint := os.Getenv("BONAFILE_CHAIN_RPC")
 	flags := flag.NewFlagSet("bonafile", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	flags.StringVar(&endpoint, "ipfs-api", endpoint, "Kubo HTTP RPC base URL")
+	flags.StringVar(&chainEndpoint, "chain-rpc", chainEndpoint, "Ethereum JSON-RPC URL for project lookup")
 	timeout := flags.Duration("timeout", 5*time.Minute, "operation timeout")
 	listen := flags.String("listen", "127.0.0.1:8000", "local web server address")
 	state := flags.String("projects", projectsDirectory, "local project registry directory")
@@ -134,7 +132,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		_, err = fmt.Fprintf(stdout, "Initialized %s at %s\nBase snapshot: %s\n", commandArgs[0], commandArgs[1], cid)
 		return err
 	case "status":
-		name, err := projectArgument(commandArgs)
+		if len(commandArgs) != 0 {
+			return errors.New("status uses the checkout in the current directory and takes no project name")
+		}
+		name, err := currentProject()
 		if err != nil {
 			return err
 		}
@@ -148,7 +149,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	case "commit":
 		return runCommit(ctx, service, commandArgs, stdout, stderr)
 	case "log":
-		name, err := projectArgument(commandArgs)
+		if len(commandArgs) != 0 {
+			return errors.New("log uses the checkout in the current directory and takes no project name")
+		}
+		name, err := currentProject()
 		if err != nil {
 			return err
 		}
@@ -157,6 +161,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 			return err
 		}
 		return printLog(stdout, status.Commits)
+	case "clone":
+		return runClone(ctx, service, commandArgs, chainEndpoint, httpClient, stdout)
 	default:
 		printUsage(stderr)
 		return fmt.Errorf("unknown command %q", command)
@@ -165,9 +171,6 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 
 func defaultProjectsDirectory() string {
 	configured := os.Getenv("BONAFILE_PROJECTS")
-	if configured == "" {
-		configured = os.Getenv("DECOMMIT_PROJECTS")
-	}
 	if configured != "" {
 		return configured
 	}
@@ -269,19 +272,21 @@ Usage:
   bonafile [global flags] <command> [arguments]
 
 Commands:
-  services                 Choose background services for projects and the web app
+  services                 Start or stop Bonafile, its local app, and IPFS support
+  clone <project-name>     Download a project into the current directory
   init <project> <folder>  Track an existing folder and store its base snapshot
-  status [project]         Show staged, unstaged, and local commits
-  stage [project] [paths…] Stage selected paths (use --all to stage everything)
-  unstage [project] [paths…] Remove paths from the index (use --all to unstage everything)
-  commit [project]         Create a local commit from staged changes
-  log [project]            Show local commits
+  status                   Show staged, unstaged, and local commits for this checkout
+  stage [paths…]           Stage paths in this checkout (use --all for everything)
+  unstage [paths…]         Unstage paths in this checkout (use --all for everything)
+  commit                   Create a local commit from staged changes in this checkout
+  log                      Show local commits for this checkout
   ipfs add <file>          Store a file in IPFS and print its CID
   ipfs cat <cid>           Write an IPFS object to stdout
   version                  Print the CLI version
 
 Global flags (must precede the command):
   --ipfs-api URL           Kubo RPC URL (default http://127.0.0.1:5001)
+  --chain-rpc URL          Ethereum RPC URL used by clone
   --projects DIR           Local project registry (default per-user config directory)
   --timeout DURATION       Operation timeout (default 5m)
   --listen ADDRESS         Web server address (default 127.0.0.1:8000)
@@ -304,13 +309,7 @@ func splitOrigins(value string) []string {
 	return origins
 }
 
-func projectArgument(args []string) (string, error) {
-	if len(args) > 1 {
-		return "", errors.New("expected at most one project name")
-	}
-	if len(args) == 1 {
-		return args[0], nil
-	}
+func currentProject() (string, error) {
 	workingDirectory, err := os.Getwd()
 	if err != nil {
 		return "", err
@@ -343,7 +342,7 @@ func projectArgument(args []string) (string, error) {
 			break
 		}
 	}
-	return "", errors.New("project name required; pass it as an argument or run from a Bonafile checkout")
+	return "", errors.New("no Bonafile checkout found; run this command from inside a project directory")
 }
 
 func runStage(ctx context.Context, service *project.Service, command string, args []string, stdout, stderr io.Writer) error {
@@ -353,21 +352,16 @@ func runStage(ctx context.Context, service *project.Service, command string, arg
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
-	remaining := flags.Args()
-	name, paths := "", []string{}
-	current, currentErr := projectArgument(nil)
-	if len(remaining) == 0 {
-		name = current
-		if currentErr != nil {
-			return currentErr
-		}
-	} else if currentErr == nil && remaining[0] != current {
-		name, paths = current, remaining
-	} else {
-		name, paths = remaining[0], remaining[1:]
+	name, err := currentProject()
+	if err != nil {
+		return err
+	}
+	paths := flags.Args()
+	if *all && len(paths) > 0 {
+		return errors.New("use either --all or explicit paths, not both")
 	}
 	if len(paths) == 0 && !*all {
-		return fmt.Errorf("usage: bonafile %s [--all] [project] [paths…]", command)
+		return fmt.Errorf("usage: bonafile %s [--all] [paths…]", command)
 	}
 	if err := service.Stage(ctx, name, paths, *all, command == "unstage"); err != nil {
 		return err
@@ -376,7 +370,7 @@ func runStage(ctx context.Context, service *project.Service, command string, arg
 	if command == "unstage" {
 		verb = "Unstaged"
 	}
-	_, err := fmt.Fprintf(stdout, "%s changes in %s\n", verb, name)
+	_, err = fmt.Fprintf(stdout, "%s changes in %s\n", verb, name)
 	return err
 }
 
@@ -390,10 +384,13 @@ func runCommit(ctx context.Context, service *project.Service, args []string, std
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
+	if len(flags.Args()) != 0 {
+		return errors.New("commit uses the checkout in the current directory and takes no project name")
+	}
 	if strings.TrimSpace(*message) == "" && !*amend {
 		return errors.New("commit title required; use -m <title>")
 	}
-	name, err := projectArgument(flags.Args())
+	name, err := currentProject()
 	if err != nil {
 		return err
 	}
@@ -402,6 +399,42 @@ func runCommit(ctx context.Context, service *project.Service, args []string, std
 		return err
 	}
 	_, err = fmt.Fprintf(stdout, "[%s] %s\n", commit.ID, commit.Message)
+	return err
+}
+
+func runClone(ctx context.Context, service *project.Service, args []string, rpcEndpoint string, client *http.Client, stdout io.Writer) error {
+	if len(args) != 1 {
+		return errors.New("usage: bonafile clone <project-name>")
+	}
+	manifest := os.Getenv("BONAFILE_CONTRACT_DEPLOYMENT")
+	if manifest == "" {
+		manifest = findLocalDeploymentManifest()
+	}
+	if manifest == "" {
+		return errors.New("contract deployment not configured; set BONAFILE_CONTRACT_DEPLOYMENT to a deployment manifest")
+	}
+	name := args[0]
+	changes, err := chain.AcceptedChanges(ctx, manifest, rpcEndpoint, name, client)
+	if err != nil {
+		return err
+	}
+	if len(changes) == 0 {
+		return fmt.Errorf("project %q has no accepted changes to clone", name)
+	}
+	parent, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	result, err := service.Download(ctx, name, parent, changes)
+	if err != nil {
+		return err
+	}
+	destination := filepath.Join(parent, name)
+	if result == project.Current {
+		_, err = fmt.Fprintf(stdout, "%s is already downloaded at %s\n", name, destination)
+		return err
+	}
+	_, err = fmt.Fprintf(stdout, "Cloned %s into %s\nRun `cd %q` to work in this checkout.\n", name, destination, destination)
 	return err
 }
 

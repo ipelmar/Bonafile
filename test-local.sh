@@ -39,7 +39,7 @@ if ! rpc_ready; then
   echo "Starting local Hardhat blockchain at $RPC_URL..."
   (
     cd "$CONTRACTS"
-    nohup npx hardhat node --hostname 127.0.0.1 --port "$PORT" >>"$LOG" 2>&1 </dev/null &
+    BONAFILE_MANAGED_PROCESS=local-chain nohup npx hardhat node --hostname 127.0.0.1 --port "$PORT" >>"$LOG" 2>&1 </dev/null &
     echo $! >"$PID_FILE"
   )
   ready=false
@@ -60,7 +60,7 @@ fi
 DEPLOYMENT_ID="local-$(date -u +%Y%m%d%H%M%S)"
 echo "Deploying Bonafile contracts ($DEPLOYMENT_ID)..."
 (cd "$CONTRACTS" && LOCAL_RPC_URL="$RPC_URL" DEPLOYMENT_ID="$DEPLOYMENT_ID" \
-  DECOMMIT_DEPLOYMENT_OUT="$CONTRACTS/deployments/localhost-${DEPLOYMENT_ID}.json" \
+  BONAFILE_DEPLOYMENT_OUT="$CONTRACTS/deployments/localhost-${DEPLOYMENT_ID}.json" \
   npx hardhat run scripts/deploy.js --network localhost)
 manifest="$CONTRACTS/deployments/localhost-${DEPLOYMENT_ID}.json"
 if [[ -d "${XDG_DATA_HOME:-$HOME/.local/share}/bonafile" ]]; then
@@ -81,5 +81,5 @@ fi
 echo
 echo "Local blockchain is ready on chain ID 31337."
 echo "Run: bonafile services"
-echo "In the services menu, start Client to open the local app at http://127.0.0.1:8000."
+echo "In the services menu, start Bonafile to open the local app at http://127.0.0.1:8000."
 echo "The CLI automatically uses the latest localhost deployment while run inside this checkout."

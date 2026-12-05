@@ -2,7 +2,7 @@ const fs = require('node:fs');
 
 const { address, chainId, abi } = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
 if (!/^0x[0-9a-fA-F]{40}$/.test(address) || ![11155111, 31337].includes(chainId) || !Array.isArray(abi)) {
-  throw new Error('Invalid Decommit deployment manifest.');
+  throw new Error('Invalid Bonafile contract deployment manifest.');
 }
 if (process.argv[3] === 'address') {
   console.log(address);

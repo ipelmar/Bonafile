@@ -37,7 +37,7 @@ func (s *Service) checkWorkspace(dir string) error {
 	for _, pair := range [][2]string{{s.dir, dir}, {dir, s.dir}} {
 		rel, err := filepath.Rel(pair[0], pair[1])
 		if err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-			return errors.New("workspace overlaps Decommit's state directory")
+			return errors.New("workspace overlaps Bonafile's local project registry")
 		}
 	}
 	return nil

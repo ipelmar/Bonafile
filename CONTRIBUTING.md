@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping improve Bonafile. Keep changes focused and preserve the existing Decommit contract interface unless a contract migration is part of the change.
+Thanks for helping improve Bonafile. Keep changes focused and preserve existing deployed contract interfaces unless a contract migration is part of the change.
 
 ## Project structure
 
@@ -24,7 +24,7 @@ npm --prefix internal/webapp ci
 npm --prefix internal/webapp run build
 npm --prefix internal/contracts ci
 npm --prefix internal/contracts run compile
-bash -n start.sh install.sh test-local.sh
+bash -n start.sh install.sh test-local.sh cleanup.sh
 ```
 
 Avoid committing `node_modules`, Hardhat artifacts, local deployment records, `.env` files, or `.patches` checkout state. The root `.gitignore` excludes the local-generated files used by this repository.

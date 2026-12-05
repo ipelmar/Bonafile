@@ -11,7 +11,7 @@ export async function localAPI(route, body) {
   if (!response.ok) {
     const error = data.error || (data['unsaved changes'] === 357
       ? 'Save or discard your local changes before continuing.'
-      : `Decommit API returned ${response.status}.`);
+      : `Bonafile API returned ${response.status}.`);
     throw new Error(error);
   }
   return data;

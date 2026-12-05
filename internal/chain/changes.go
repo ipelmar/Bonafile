@@ -1,0 +1,229 @@
+// Package chain reads Bonafile's public project history from an EVM contract.
+package chain
+
+import (
+	"bytes"
+	"context"
+	"encoding/binary"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"math/big"
+	"net/http"
+	"net/url"
+	"os"
+	"strings"
+
+	"golang.org/x/crypto/sha3"
+)
+
+const (
+	functionSignature = "getChangesOrProposals(string,bool)"
+	maxResultBytes    = 16 << 20
+	maxChanges        = 100_000
+)
+
+type deployment struct {
+	Address string `json:"address"`
+	ChainID uint64 `json:"chainId"`
+}
+
+type rpcRequest struct {
+	JSONRPC string `json:"jsonrpc"`
+	ID      int    `json:"id"`
+	Method  string `json:"method"`
+	Params  []any  `json:"params"`
+}
+
+type rpcResponse struct {
+	Result string `json:"result"`
+	Error  *struct {
+		Code    int    `json:"code"`
+		Message string `json:"message"`
+	} `json:"error"`
+}
+
+// AcceptedChanges returns the current accepted patch CIDs for a contract project.
+func AcceptedChanges(ctx context.Context, manifestPath, endpoint, projectName string, client *http.Client) ([]string, error) {
+	if strings.TrimSpace(projectName) == "" {
+		return nil, errors.New("project name cannot be empty")
+	}
+	data, err := os.ReadFile(manifestPath)
+	if err != nil {
+		return nil, fmt.Errorf("read contract deployment %q: %w", manifestPath, err)
+	}
+	var deployed deployment
+	if err := json.Unmarshal(data, &deployed); err != nil {
+		return nil, fmt.Errorf("decode contract deployment: %w", err)
+	}
+	address, err := hex.DecodeString(strings.TrimPrefix(deployed.Address, "0x"))
+	if err != nil || len(address) != 20 {
+		return nil, errors.New("contract deployment has an invalid address")
+	}
+	if deployed.ChainID == 0 {
+		return nil, errors.New("contract deployment is missing its chain ID")
+	}
+	if endpoint == "" {
+		endpoint, err = defaultRPC(deployed.ChainID)
+		if err != nil {
+			return nil, err
+		}
+	}
+	parsed, err := url.Parse(endpoint)
+	if err != nil || parsed.Hostname() == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
+		return nil, errors.New("chain RPC must be an HTTP(S) URL")
+	}
+	if client == nil {
+		client = http.DefaultClient
+	}
+
+	chainHex, err := rpc(ctx, client, endpoint, "eth_chainId", []any{})
+	if err != nil {
+		return nil, err
+	}
+	chainID, ok := new(big.Int).SetString(strings.TrimPrefix(chainHex, "0x"), 16)
+	if !ok || !chainID.IsUint64() || chainID.Uint64() != deployed.ChainID {
+		return nil, fmt.Errorf("RPC chain does not match deployment: manifest expects %d, RPC reports %s", deployed.ChainID, chainHex)
+	}
+
+	callData, err := encodeChangesCall(projectName)
+	if err != nil {
+		return nil, err
+	}
+	call := map[string]string{"to": deployed.Address, "data": "0x" + hex.EncodeToString(callData)}
+	result, err := rpc(ctx, client, endpoint, "eth_call", []any{call, "latest"})
+	if err != nil {
+		return nil, fmt.Errorf("read project %q from contract: %w", projectName, err)
+	}
+	encoded, err := hex.DecodeString(strings.TrimPrefix(result, "0x"))
+	if err != nil {
+		return nil, fmt.Errorf("decode contract response: %w", err)
+	}
+	changes, err := decodeStringArray(encoded)
+	if err != nil {
+		return nil, fmt.Errorf("decode accepted project history: %w", err)
+	}
+	return changes, nil
+}
+
+func defaultRPC(chainID uint64) (string, error) {
+	switch chainID {
+	case 31337:
+		return "http://127.0.0.1:8545", nil
+	case 11155111:
+		return "https://ethereum-sepolia-rpc.publicnode.com", nil
+	default:
+		return "", fmt.Errorf("no default RPC for chain %d; set BONAFILE_CHAIN_RPC", chainID)
+	}
+}
+
+func rpc(ctx context.Context, client *http.Client, endpoint, method string, params []any) (string, error) {
+	body, err := json.Marshal(rpcRequest{JSONRPC: "2.0", ID: 1, Method: method, Params: params})
+	if err != nil {
+		return "", err
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
+	if err != nil {
+		return "", err
+	}
+	request.Header.Set("Content-Type", "application/json")
+	response, err := client.Do(request)
+	if err != nil {
+		return "", fmt.Errorf("chain RPC %s: %w", method, err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		detail, _ := io.ReadAll(io.LimitReader(response.Body, 4096))
+		return "", fmt.Errorf("chain RPC %s returned %s: %s", method, response.Status, strings.TrimSpace(string(detail)))
+	}
+	var result rpcResponse
+	if err := json.NewDecoder(io.LimitReader(response.Body, maxResultBytes)).Decode(&result); err != nil {
+		return "", fmt.Errorf("decode chain RPC %s response: %w", method, err)
+	}
+	if result.Error != nil {
+		return "", fmt.Errorf("chain RPC %s failed (%d): %s", method, result.Error.Code, result.Error.Message)
+	}
+	if result.Result == "" {
+		return "", fmt.Errorf("chain RPC %s returned no result", method)
+	}
+	return result.Result, nil
+}
+
+func encodeChangesCall(projectName string) ([]byte, error) {
+	if len(projectName) > 128 {
+		return nil, errors.New("project name exceeds the contract's 128-byte limit")
+	}
+	hash := sha3.NewLegacyKeccak256()
+	_, _ = hash.Write([]byte(functionSignature))
+	selector := hash.Sum(nil)[:4]
+	stringWords := (len(projectName) + 31) / 32
+	data := make([]byte, 4+96+stringWords*32)
+	copy(data, selector)
+	putWord(data[4:36], 64)
+	data[67] = 1 // bool true: request accepted changes, not proposals.
+	putWord(data[68:100], uint64(len(projectName)))
+	copy(data[100:], projectName)
+	return data, nil
+}
+
+func putWord(word []byte, value uint64) {
+	binary.BigEndian.PutUint64(word[len(word)-8:], value)
+}
+
+func decodeStringArray(data []byte) ([]string, error) {
+	arrayStartOffset, err := readWord(data, 0)
+	if err != nil {
+		return nil, err
+	}
+	if arrayStartOffset > uint64(len(data)-32) {
+		return nil, errors.New("contract returned an invalid array offset")
+	}
+	arrayStart := int(arrayStartOffset)
+	count, err := readWord(data, arrayStart)
+	if err != nil {
+		return nil, err
+	}
+	if count > maxChanges {
+		return nil, fmt.Errorf("contract returned too many changes (%d)", count)
+	}
+	if count > uint64((len(data)-arrayStart-32)/32) {
+		return nil, errors.New("contract response array is too large")
+	}
+	base := arrayStart + 32
+	changes := make([]string, 0, int(count))
+	for index := uint64(0); index < count; index++ {
+		relative, err := readWord(data, base+int(index)*32)
+		if err != nil {
+			return nil, err
+		}
+		if relative > uint64(len(data)-base) {
+			return nil, errors.New("contract returned an invalid string offset")
+		}
+		stringStart := base + int(relative)
+		length, err := readWord(data, stringStart)
+		if err != nil {
+			return nil, err
+		}
+		start := stringStart + 32
+		if start > len(data) || length > uint64(len(data)-start) {
+			return nil, errors.New("contract returned a truncated string")
+		}
+		changes = append(changes, string(data[start:start+int(length)]))
+	}
+	return changes, nil
+}
+
+func readWord(data []byte, offset int) (uint64, error) {
+	if offset < 0 || offset > len(data)-32 {
+		return 0, errors.New("contract returned a truncated ABI word")
+	}
+	word := data[offset : offset+32]
+	for _, value := range word[:24] {
+		if value != 0 {
+			return 0, errors.New("contract ABI word exceeds supported size")
+		}
+	}
+	return binary.BigEndian.Uint64(word[24:]), nil
+}

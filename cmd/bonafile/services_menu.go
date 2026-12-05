@@ -42,14 +42,8 @@ func runServicesMenu(ctx context.Context, operationTimeout time.Duration, contro
 			_ = restore()
 			_, err := fmt.Fprintln(output, "Services menu closed.")
 			return err
-		case 'A':
-			if selected > 0 {
-				selected--
-			}
-		case 'B':
-			if selected < len(statuses)-1 {
-				selected++
-			}
+		case 'A', 'B':
+			// There is only one service stack to toggle.
 		case 'r', 'R':
 			statuses = controller.Status(ctx)
 		case '\r', '\n':
@@ -78,7 +72,7 @@ func runServicesMenu(ctx context.Context, operationTimeout time.Duration, contro
 
 func drawServices(output io.Writer, statuses []services.Status, selected int) error {
 	noColor := os.Getenv("NO_COLOR") != ""
-	if _, err := fmt.Fprint(output, "\033[H\033[2JBonafile Services\n\n↑/↓ select   Enter start/stop   r refresh   q quit\n\n"); err != nil {
+	if _, err := fmt.Fprint(output, "\033[H\033[2JBonafile Services\n\nEnter start/stop   r refresh   q quit\n\n"); err != nil {
 		return err
 	}
 	for index, status := range statuses {

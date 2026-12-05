@@ -204,7 +204,7 @@ func (s *Service) Download(ctx context.Context, name, parent string, changes []s
 	if err != nil {
 		return 0, err
 	}
-	stage, err := os.MkdirTemp(workspace, ".decommit-download-")
+	stage, err := os.MkdirTemp(workspace, ".bonafile-clone-")
 	if err != nil {
 		return 0, err
 	}
@@ -276,7 +276,7 @@ func (s *Service) replaceCheckout(ctx context.Context, dir string, d details, h 
 	if err != nil {
 		return err
 	}
-	stage, err := os.MkdirTemp(filepath.Dir(workspace), ".decommit-update-")
+	stage, err := os.MkdirTemp(filepath.Dir(workspace), ".bonafile-update-")
 	if err != nil {
 		return err
 	}
