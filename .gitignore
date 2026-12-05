@@ -5,6 +5,9 @@
 /coverage.out
 /coverage.html
 /test-results/
+**/*_test.go
+**/*.test.js
+/src/contracts/test/
 coverage/
 playwright-report/
 .nyc_output/
