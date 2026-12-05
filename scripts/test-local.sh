@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 CONTRACTS="$ROOT/src/contracts"
 if [[ ${1:-} == -h || ${1:-} == --help ]]; then
-  echo 'Usage: ./test-local.sh [wallet-address]'
+  echo 'Usage: ./scripts/test-local.sh [wallet-address]'
   echo 'Starts a local Hardhat chain, deploys Bonafile, and optionally funds a wallet.'
   exit 0
 fi

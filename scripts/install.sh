@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -eu
 
-ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 PREFIX=${PREFIX:-"${HOME}/.local"}
 BIN_DIR=${BIN_DIR:-"${PREFIX}/bin"}
 DATA_DIR=${DATA_DIR:-"${PREFIX}/share/bonafile"}

@@ -24,7 +24,7 @@ npm --prefix src/webapp ci
 npm --prefix src/webapp run build
 npm --prefix src/contracts ci
 npm --prefix src/contracts run compile
-bash -n start.sh install.sh test-local.sh cleanup.sh
+bash -n scripts/start.sh scripts/install.sh scripts/test-local.sh scripts/cleanup.sh
 ```
 
 Avoid committing `node_modules`, Hardhat artifacts, local deployment records, `.env` files, or `.patches` checkout state. The root `.gitignore` excludes the local-generated files used by this repository.
