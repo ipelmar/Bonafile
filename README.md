@@ -1,5 +1,7 @@
 # Bonafile
 
+![Bonafile project banner](assets/bonafile-banner.png)
+
 [![CI](https://github.com/ipelmar/Bonafile/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/ipelmar/Bonafile/actions/workflows/ci.yml)
 
 Bonafile is an open-source, blockchain-based alternative to GitHub, built around peer-to-peer collaboration and censorship-resistant project history. Project snapshots and patches live on IPFS, while smart contracts coordinate shared history, branches, merges, and community review. The goal is to make code hosting more open and resilient by removing dependence on a single centralized platform.
