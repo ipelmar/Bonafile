@@ -6,7 +6,7 @@
   "dependencies": {
     "@bentogrid/core": "^1.1.1",
     "@codaworks/react-glow": "^1.0.6",
-    "@emotion/styled": "^11.11.0",
+    "@emotion/styled": "^11.14.1",
     "@monaco-editor/react": "^4.6.0",
     "@testing-library/jest-dom": "^6.1.4",
     "@testing-library/react": "^14.0.0",
