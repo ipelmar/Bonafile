@@ -21,6 +21,7 @@ venv/
 /internal/webapp/build/
 /internal/webapp/node_modules/
 /internal/contracts/node_modules/
+/.bonafile-checkouts/
 **/node_modules/
 /.patches/
 **/.patches/

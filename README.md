@@ -36,6 +36,8 @@ The local chain stays in the background. The installer builds the Go CLI and Rea
 
 To stop Bonafile-managed processes and remove the installed CLI and web app before reinstalling, run `./cleanup.sh`. It preserves project checkouts, `.patches` data, local registries, and Kubo's repository.
 
+On a running local chain, add a chosen amount of test ETH with `node internal/contracts/scripts/fund-local-account.js <address> [amount-in-ETH]`.
+
 ## CLI
 
 The installer builds and installs the CLI and app:

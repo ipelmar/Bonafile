@@ -158,6 +158,7 @@ func (h *History) CreateFrom(ctx context.Context, stage string, before, after Tr
 			}
 			delta := makeDelta(normalizeText(previous), normalizeText(next.String()))
 			// Two files can reach the same content through different deltas.
+			// Keep this persisted key namespace stable for existing patch data.
 			sum := sha256.Sum256([]byte("decommit-text-delta\x00" + delta))
 			key = hex.EncodeToString(sum[:])
 			change.ContentHash = file.Hash
