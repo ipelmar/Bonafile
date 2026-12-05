@@ -3,11 +3,10 @@ import WalletBalance from '../components/WalletBalance';
 import { PixelPanel, PixelButton } from '../components/PixelUI';
 import React, {useState} from 'react';
 import { useWallet } from '../utils/WalletContext';
-import { motion, AnimatePresence } from 'framer-motion';
-import CompleteSvg from '../assets/complete-svgrepo-com.svg';
-import HomeSvg from '../assets/homeDark.svg';
+import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import "../css/spinnerGreen.css";
+import PixelIcon from '../components/PixelIcon';
 
 function isUnauthorized(error) {
     return [error, error?.error, error?.error?.error, error?.data?.originalError].some(
@@ -80,56 +79,67 @@ const CreateNewProject = () => {
     }
 
     const pastePath = async () => {
-        const text = await navigator.clipboard.readText();
-        setPath(text)
-        setStep(step+1)
+        try {
+            const text = await navigator.clipboard.readText();
+            setPath(text);
+        } catch (_) {
+            // Move to the editable path step if clipboard access is unavailable.
+        }
+        setStep(3);
     }
 
 
     const getStep = () => {
         if (step === 1) {
+            return (
+                <motion.section className='box-new-project' initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
+                    <span className='create-step-label'>STEP 01 / 03</span>
+                    <h1>Name your project</h1>
+                    <p>Choose a short name people can recognize.</p>
+                    <input autoFocus value={name} onChange={event => setName(event.target.value)}
+                        type='text' className='newProjectInput' placeholder='Project name' maxLength={60} />
+                    <PixelButton primary className='create-step-button' disabled={name.trim().length <= 3} onClick={nextStep}>
+                        Continue <PixelIcon name='next' size={17} />
+                    </PixelButton>
+                </motion.section>
+            );
+        }
         return (
-            <div className='center-new-project'>
-            <motion.div whileHover={{scale: 1.05}} initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: "spring", duration: 0.7 }} style={{cursor: "default"}} className='box-new-project'>
-                <h1>Project Name</h1>
-                <input onChange={(e) => setName(e.target.value)} type="text" className="newProjectInput" />
-            </motion.div>
-            <AnimatePresence initial={false} mode='wait'>
-            {name.length > 3 ? (
-            <motion.div key={"divSVG"} exit={{y: 10}} whileHover={{scale: 1.05}} initial={{y: 0 }} animate={{y: 210}} transition={{ type: "spring", duration: 0.7 }} onClick={() => nextStep()} className='button-new-project'>
-                <motion.img  transition={{ type: "spring", duration: 1.5 }} initial={{opacity: -1 }} animate={{opacity: 1}} key={"svgSVG"} className='arrowDown' src={CompleteSvg} alt="" />
-            </motion.div>
-            ) : <></>}
-            </AnimatePresence>
-            </div>
-
-        )} else if (step === 2 || step === 3) {
-        return (
-            <div className='center-new-project'>
-            <motion.div style={{cursor: "default"}} whileHover={{scale: 1.05}} initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: "spring", duration: 0.7 }} className='box-new-project'>
-                <h1>Project Initial Folder</h1>
-                {step === 2 ?
-                <div onClick={(e) => {pastePath(e)}} style={{cursor: "pointer"}} className="newProjectInput">
-                    <span className='pastePathButton'>Paste Project Path</span>
-                </div>
-                :<input value={path} onChange={(e) => setPath(e.target.value)} placeholder='Project Path' type="text" className="newProjectInput" />}
-            </motion.div>
-
-            <AnimatePresence initial={false} mode='wait'>
-            {path.length > 3 ? (
-                <motion.div key={"divSVG"} exit={{y: 10}} whileHover={{scale: 1.05}} initial={{y: 0 }} animate={{y: 210}} transition={{ type: "spring", duration: 0.7 }} onClick={() => nextStep()} className='button-new-project'>
-                    {!load ? <motion.img transition={{ type: "spring", duration: 1.5 }} initial={{opacity: -1 }} animate={{opacity: 1}} key={"svgSVG"} className='arrowDown' src={CompleteSvg} alt="" /> : <div className='greenSpinner' id="loaderGreen"></div>}
-                </motion.div>
-            ) : <></>}
-            </AnimatePresence>
-            </div>
-
-        )}
+            <motion.section className='box-new-project' initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
+                <span className='create-step-label'>STEP 0{step} / 03</span>
+                <h1>Choose the project folder</h1>
+                <p>Bonafile reads this folder to create the initial snapshot.</p>
+                {step === 2 ? (
+                    <div className='create-folder-actions'>
+                        <PixelButton primary onClick={pastePath}><PixelIcon name='folder' size={18} /> Paste folder path</PixelButton>
+                        <PixelButton onClick={() => setStep(3)}>Enter path manually</PixelButton>
+                    </div>
+                ) : (
+                    <>
+                        <input autoFocus value={path} onChange={event => setPath(event.target.value)}
+                            placeholder='/home/you/project' type='text' className='newProjectInput' />
+                        <div className='create-step-actions'>
+                            <PixelButton onClick={() => setStep(2)}>Back</PixelButton>
+                            <PixelButton primary disabled={load || path.trim().length <= 3} onClick={createProjectFunction}>
+                                {load ? <span className='greenSpinner' id='loaderGreen' /> : <>Create project <PixelIcon name='next' size={17} /></>}
+                            </PixelButton>
+                        </div>
+                    </>
+                )}
+            </motion.section>
+        );
     }
 
 
     return (
-    <div className='background center'>
+    <div className='background create-project-background'>
+        <main className='create-project-shell'>
+        <header className='create-project-header'>
+            <button type='button' className='create-home-button' onClick={() => navigate('/')} aria-label='Back to projects'>
+                <PixelIcon name='previous' size={18} /> Home
+            </button>
+            <div><PixelIcon name='project' size={23} /><span><strong>New project</strong><small>Set up a shared repository</small></span></div>
+        </header>
         {getStep()}
         <WalletBalance />
         {error && (
@@ -138,11 +148,7 @@ const CreateNewProject = () => {
                 {authorizationRequired && <PixelButton primary disabled={load} onClick={reconnect}>Reconnect wallet</PixelButton>}
             </PixelPanel>
         )}
-        <motion.div onClick={() => {navigate('/')}} transition={{ type: "spring", duration: 1.3 }} initial={{opacity: 0 }} animate={{opacity: 1}} className='HomeButton'>
-            <AnimatePresence initial={false} mode='wait'>
-                { step === 0 || (step === 1 && name.length < 3) || ((step === 2 || step === 3) && path.length < 3) ? (<motion.img key={"svgSVG"} transition={{ type: "spring", duration: 1.3 }} exit={{opacity: 0}} initial={{opacity: 0 }} animate={{opacity: 1}}  className='HomeButtonDark' src={HomeSvg} alt="" />) : null}
-            </AnimatePresence>
-        </motion.div>
+        </main>
     </div>
     );
 }

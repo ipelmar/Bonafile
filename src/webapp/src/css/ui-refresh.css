@@ -16,6 +16,71 @@
   --border-pixel: url("data:image/svg+xml,%3Csvg width='24' height='24' viewBox='0 0 24 24' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath fill-rule='evenodd' clip-rule='evenodd' d='M16 0H8v4H4v4H0v8h4v4h4v4h8v-4h4v-4h4V8h-4V4h-4V0zm0 4v4h4v8h-4v4H8v-4H4V8h4V4h8z' fill='%23796b58'/%3E%3C/svg%3E") 8 stretch;
 }
 
+html, body, #root { width: 100%; min-width: 320px; min-height: 100%; margin: 0; }
+html, body { background: var(--ui-canvas); }
+body { color: var(--color-text-bright); overflow-x: hidden; }
+*, *::before, *::after { box-sizing: border-box; }
+button, input, textarea, select { font-family: inherit; }
+button { line-height: 1.2; }
+::selection { color: #f6efe4; background: #796b5880; }
+:root *::-webkit-scrollbar { width: 8px; height: 8px; }
+:root *::-webkit-scrollbar-track { background: #171b1a; }
+:root *::-webkit-scrollbar-thumb { border: 2px solid #171b1a; border-radius: 8px; background: #786b59; }
+:root *::-webkit-scrollbar-thumb:hover { background: #a28b6a; }
+
+.pixel-button,
+.worktree-panel input:not([type='checkbox']),
+.worktree-panel select,
+.worktree-panel textarea,
+.branch-checkout-row select,
+.branch-action-controls input,
+.branch-action-controls select,
+.pixel-dialog-form input,
+.pixel-dialog-form textarea,
+.home-account,
+.home-create-button,
+.connectWalletLandingPage {
+  box-sizing: border-box;
+  min-height: 2.65rem;
+  height: 2.65rem;
+  border: 1px solid #796b58;
+  border-image: none;
+  border-radius: 0.55rem;
+  font-size: 0.88rem;
+  line-height: 1.2;
+}
+.pixel-button {
+  padding: 0.45rem 0.8rem;
+  box-shadow: 2px 3px 0 #101311;
+}
+.pixel-button-primary { border-color: #d7b27b; }
+.worktree-panel input:not([type='checkbox']),
+.worktree-panel select,
+.pixel-dialog-form input,
+.pixel-dialog-form textarea,
+.branch-checkout-row select,
+.branch-action-controls input,
+.branch-action-controls select {
+  min-width: 0;
+  padding: 0.45rem 0.65rem;
+  border: 1px solid #746b5e;
+  border-radius: 0.5rem;
+  font-size: 0.86rem;
+  line-height: 1.25;
+  box-shadow: inset 0 1px #ffffff08;
+}
+.worktree-panel textarea, .pixel-dialog-form textarea { height: auto; min-height: 6rem; }
+.home-account, .home-create-button, .connectWalletLandingPage { padding: 0.45rem 0.8rem; }
+.home-account { height: auto; min-height: 3.1rem; }
+.home-create-button { box-shadow: 2px 3px 0 #101311; }
+.home-create-button:hover { transform: translateY(-1px); }
+.connectWalletLandingPage { box-shadow: 2px 3px 0 #101311; }
+.connectWalletLandingPage:hover { box-shadow: 2px 3px 0 #101311; }
+.worktree-list + .worktree-list { border-top: 1px solid #d7b27b2c; }
+.review-columns > .worktree-list + .worktree-list { border-top: 0; border-left: 1px solid #d7b27b2c; padding-left: 0.75rem; }
+.project-people-list li { min-width: 0; }
+.project-people-list li + li { border-top: 1px solid #d7b27b14; }
+
 .pixel-icon { display: inline-block; flex: 0 0 auto; vertical-align: middle; }
 .background {
   position: relative;
@@ -42,7 +107,7 @@
 .home-account > span { display: grid; gap: 0.1rem; text-align: left; }
 .home-account small { color: var(--brown-bright-text); font-size: 0.72rem; }
 .home-account strong { font-size: 0.9rem; }
-.home-welcome { display: flex; align-items: end; justify-content: space-between; gap: 2rem; margin: 2.5rem 0 2rem; padding: clamp(1.2rem, 3vw, 2.3rem); border: 8px solid var(--color-four); border-image: var(--border-pixel); border-radius: 1rem; background: linear-gradient(110deg, #303a33f2, #242a27e8 72%); box-shadow: 5px 6px 0 #101311; }
+.home-welcome { display: flex; align-items: flex-end; justify-content: space-between; gap: 2rem; margin: 2.5rem 0 2rem; padding: clamp(1.2rem, 3vw, 2.3rem); border: 8px solid var(--color-four); border-image: var(--border-pixel); border-radius: 1rem; background: linear-gradient(110deg, #303a33f2, #242a27e8 72%); box-shadow: 5px 6px 0 #101311; }
 .home-welcome-copy { max-width: 42rem; }
 .home-eyebrow { color: var(--ui-accent); font-size: 0.75rem; letter-spacing: 0.13em; }
 .home-welcome h1 { margin: 0.6rem 0; color: var(--color-text-bright); font-size: clamp(2rem, 5vw, 3.25rem); line-height: 1.05; text-shadow: 3px 3px #111; }
@@ -82,7 +147,8 @@
   overflow-y: auto;
 }
 .project-workspace .projectHeaderLineProposals { flex: 0 0 auto; gap: 0.65rem; }
-.project-workspace .projectHeaderLineProposals > .projectHeader { min-width: 0; min-height: 3.1rem; padding: 0.35rem 0.75rem; border-color: var(--color-four); border-radius: 0.7rem; background: #252a27ed; box-shadow: 3px 4px 0 #101311; }
+.project-workspace .projectHeaderLineProposals > .projectHeader { display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: fit-content; height: 3rem; min-width: 3rem; min-height: 3rem; padding: 0.35rem 0.75rem; border: 1px solid #796b58; border-image: none; border-radius: 0.55rem; background: #252a27ed; box-shadow: 2px 3px 0 #101311; }
+.project-workspace .projectHeaderLineProposals .HomeButton { width: 1.4rem; height: 1.4rem; }
 .project-workspace .projectHeaderLineProposals h1 { margin: 0; color: var(--color-text-bright); font-size: 1rem; }
 .project-workspace .projectHeaderLineProposals .CIDtextHeader { max-width: min(24rem, 32vw); overflow: hidden; color: var(--ui-accent); text-overflow: ellipsis; white-space: nowrap; }
 .project-workspace .projectHeaderLineProposals .toTheEnd { margin-left: auto; }
@@ -156,7 +222,8 @@
 .review-workspace .lineShort { gap: 0.75rem; }
 .review-workspace .lineShorter { gap: 0.75rem; }
 .review-workspace .projectHeaderLineProposals { align-items: center; gap: 0.55rem; }
-.review-workspace .projectHeaderLineProposals > .projectHeader { min-height: 3rem; padding: 0.35rem 0.65rem; border-radius: 0.7rem; background: #252a27ed; box-shadow: 3px 4px 0 #101311; }
+.review-workspace .projectHeaderLineProposals > .projectHeader { display: flex; align-items: center; justify-content: center; box-sizing: border-box; height: 3rem; min-height: 3rem; padding: 0.35rem 0.65rem; border: 1px solid #796b58; border-image: none; border-radius: 0.55rem; background: #252a27ed; box-shadow: 2px 3px 0 #101311; }
+.review-workspace .projectHeaderLineProposals .HomeButton { width: 1.4rem; height: 1.4rem; }
 .review-workspace .projectHeaderLineProposals h1 { margin: 0; font-size: 0.92rem; }
 .development-context { display: flex; align-items: center; gap: 0.5rem; min-width: 0; color: var(--ui-accent); }
 .development-context > span { display: grid; min-width: 0; gap: 0.12rem; }
@@ -169,7 +236,7 @@
 .worktree-panel h3 .pixel-icon { color: var(--ui-sage); }
 .worktree-panel .panel-subheading { display: flex; align-items: center; gap: 0.4rem; }
 .worktree-panel .panel-subheading small { color: var(--brown-bright-text); font-size: 0.72rem; }
-.review-card { background: #171c19; }
+.review-card { border: 1px solid #746b5e; border-image: none; border-radius: 0.55rem; background: #171c19; }
 .review-card strong { color: var(--ui-accent); }
 .worktree-panel input:not([type='checkbox']), .worktree-panel textarea, .worktree-panel select { color: var(--color-text-bright); background: #191e1b; border-color: #796b58; }
 .worktree-panel input::placeholder, .worktree-panel textarea::placeholder { color: #aa9b86; }
@@ -235,7 +302,7 @@
 .headerLandingPage { color: var(--ui-accent); font-size: clamp(3rem, 9vw, 6rem); line-height: 1.05; text-shadow: 4px 5px #161b18; }
 .spanLandingPage { color: var(--brown-bright-text); font-size: clamp(1.1rem, 3vw, 1.7rem); line-height: 1.35; text-shadow: 2px 3px #161b18; }
 .flexButtonLandingPage { flex-wrap: wrap; justify-content: center; gap: 0.8rem; margin: 1.5rem 0 0; }
-.connectWalletLandingPage { display: inline-flex; align-items: center; justify-content: center; gap: 0.55rem; min-height: 3.2rem; padding: 0.75rem 1rem; border: 2px solid #796b58; border-radius: 0.7rem; box-shadow: 3px 4px #101311; color: var(--color-text-bright); background: #303a33; font-size: 0.95rem; text-decoration: none; cursor: pointer; }
+.connectWalletLandingPage { display: inline-flex; align-items: center; justify-content: center; gap: 0.55rem; min-height: 2.65rem; padding: 0.45rem 0.8rem; border: 1px solid #796b58; border-radius: 0.55rem; box-shadow: 2px 3px #101311; color: var(--color-text-bright); background: #303a33; font-size: 0.88rem; text-decoration: none; cursor: pointer; }
 .connectWalletLandingPage:hover { background: #3c4a40; box-shadow: 3px 4px #101311; }
 .connectWalletLandingPage .pixel-icon { color: var(--ui-accent); }
 .pageTwoLearn { min-height: 100vh; height: auto; padding: 1rem; background: linear-gradient(160deg, #222a25, #1b201e); }
@@ -254,4 +321,60 @@
   .gridExplains { grid-template-columns: 1fr; }
   .learnHeaderLine { align-items: flex-start; flex-direction: column; }
   .explainBox { min-height: 6rem; }
+}
+
+/* Account and project setup use the same panel rhythm as the workspace. */
+.account-background { display: flex; align-items: stretch; padding: 1.25rem; }
+.account-workspace { width: 100%; height: auto; min-height: calc(100vh - 2.5rem); justify-content: center; }
+.accountDiv { align-items: stretch; width: min(64rem, calc(100% - 1rem)); height: auto; margin: auto; gap: 0.8rem; }
+.leftSideAccount { width: 16rem; height: auto; gap: 0.8rem; }
+.accountBox, .accountRecentActivityBox { min-width: 0; padding: 1rem; border: 1px solid #796b58; border-image: none; border-radius: 0.75rem; color: var(--color-text-bright); background: linear-gradient(135deg, #2b312df2, #202522f5); box-shadow: 2px 3px 0 #101311; }
+.accountBox { gap: 0.8rem; }
+.accountBox .addressBox { margin: 0; }
+.accountBox .Address { font-size: 0.9rem; }
+.accountBox .addressSpan { font-size: 0.72rem; }
+.projectHeaderAccount { display: flex; align-items: center; justify-content: center; gap: 0.55rem; min-height: 2.8rem; padding: 0.5rem; border: 1px solid #796b58; border-image: none; border-radius: 0.55rem; color: var(--color-text-bright); background: #303a33; box-shadow: 2px 3px 0 #101311; font-size: 0.84rem; cursor: pointer; }
+.projectHeaderAccount svg { fill: currentColor; }
+.accountRecentActivityBox { flex: 1; height: auto; max-height: min(72vh, 42rem); }
+.account-section-heading { display: flex; align-items: center; gap: 0.5rem; margin: 0 0 0.75rem; padding-bottom: 0.65rem; border-bottom: 1px solid #d7b27b35; color: var(--color-text-bright); font-size: 1rem; font-weight: 500; }
+.account-section-heading .pixel-icon { color: var(--ui-accent); }
+.account-section-heading small { margin-left: auto; color: var(--brown-bright-text); font-size: 0.75rem; }
+.projectsBoxesAccount { gap: 0.45rem; }
+.projectBoxAccount { align-items: center; min-height: 3rem; padding: 0.4rem 0.6rem; border: 1px solid #796b5855; border-image: none; border-radius: 0.5rem; color: var(--color-text-bright); background: #171c19; font: inherit; text-align: left; cursor: pointer; }
+.projectBoxAccount:hover { border-color: #d7b27b99; background: #202722; }
+.projectBoxAccount .spanProjectName { overflow: hidden; font-size: 0.82rem; text-overflow: ellipsis; white-space: nowrap; }
+.projectBoxAccount .participantsDiv { align-items: center; gap: 0.3rem; }
+.projectBoxAccount .svgParticipants { width: 18px; height: 18px; }
+.projectBoxAccount .patchPngGray { width: 16px; height: 16px; }
+
+.create-project-background { display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: 1.25rem; }
+.create-project-shell { display: grid; justify-items: center; gap: 0.8rem; width: min(38rem, 100%); margin: auto; }
+.create-project-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; width: 100%; padding: 0.25rem 0 0.8rem; border-bottom: 1px solid #d7b27b35; }
+.create-project-header > div { display: flex; align-items: center; gap: 0.55rem; color: var(--ui-accent); }
+.create-project-header > div > span { display: grid; gap: 0.1rem; }
+.create-project-header strong { color: var(--color-text-bright); font-size: 0.95rem; font-weight: 500; }
+.create-project-header small { color: var(--brown-bright-text); font-size: 0.7rem; }
+.create-home-button { display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; height: 2.5rem; padding: 0.35rem 0.6rem; border: 1px solid #796b58; border-radius: 0.5rem; color: var(--brown-bright-text); background: #252a27; font: inherit; font-size: 0.78rem; cursor: pointer; }
+.create-home-button:hover { color: var(--color-text-bright); background: #303a33; }
+.box-new-project { display: grid; gap: 0.55rem; width: 100%; min-height: 0; margin: 0; padding: 1.2rem; border: 1px solid #796b58; border-image: none; border-radius: 0.75rem; color: var(--color-text-bright); background: linear-gradient(135deg, #2b312df2, #202522f5); box-shadow: 2px 3px 0 #101311; text-align: left; cursor: default; }
+.box-new-project h1 { margin: 0; color: var(--color-text-bright); font-size: 1.25rem; font-weight: 500; }
+.box-new-project p { margin: 0 0 0.25rem; color: var(--brown-bright-text); font-family: system-ui, sans-serif; font-size: 0.8rem; line-height: 1.45; }
+.create-step-label { color: var(--ui-accent); font-size: 0.68rem; letter-spacing: 0.1em; }
+.newProjectInput { box-sizing: border-box; width: 100%; min-height: 2.65rem; height: 2.65rem; padding: 0.45rem 0.65rem; border: 1px solid #746b5e; border-radius: 0.5rem; color: var(--color-text-bright); background: #191e1b; font: inherit; font-size: 0.86rem; }
+.newProjectInput::placeholder { color: #aa9b86; }
+.create-step-button { justify-self: end; margin-top: 0.15rem; }
+.create-step-actions, .create-folder-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; margin-top: 0.2rem; }
+.create-folder-actions { justify-content: flex-start; }
+.create-step-actions .pixel-button, .create-folder-actions .pixel-button { display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; }
+.create-project-shell .wallet-balance { margin-top: 0; }
+.create-project-shell .wallet-feedback { width: 100%; max-width: none; margin: 0; }
+@media (max-width: 650px) {
+  .account-background { padding: 0.75rem; }
+  .account-workspace { min-height: calc(100vh - 1.5rem); }
+  .accountDiv { flex-direction: column; width: 100%; }
+  .leftSideAccount { display: grid; grid-template-columns: minmax(0, 1fr) auto; width: 100%; }
+  .accountBox { flex-direction: row; align-items: center; justify-content: flex-start; }
+  .accountRecentActivityBox { max-height: 65vh; }
+  .create-project-background { padding: 0.75rem; }
+  .box-new-project { padding: 1rem; }
 }
