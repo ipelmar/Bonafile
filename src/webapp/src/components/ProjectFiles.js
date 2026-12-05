@@ -1,7 +1,6 @@
 import React from 'react';
 import '../css/worktree.css';
-import { ReactComponent as DocumentIcon } from '../assets/document-svgrepo-com.svg';
-import { ReactComponent as FolderIcon } from '../assets/folder-svgrepo-com.svg';
+import PixelIcon from './PixelIcon';
 
 function parentPath(path) {
   const entry = path.endsWith('\\') ? path.slice(0, -1) : path;
@@ -15,10 +14,10 @@ export default function ProjectFiles({ files, directories, currentPath, unstaged
   return (
     <div className='folderList'>
       {currentPath && (
-        <div onClick={() => onOpenFolder(parentPath(currentPath))} className='FileLine'>
-          <span className='FileText'>..</span>
-          <span className='FileText'>Go Back</span>
-        </div>
+        <button type='button' onClick={() => onOpenFolder(parentPath(currentPath))} className='project-entry project-entry-parent'>
+          <PixelIcon name='previous' />
+          <span>Parent folder</span>
+        </button>
       )}
       {entries.length === 0 && (
         <div className='ListOfPatchesNo marginAuto'>
@@ -32,24 +31,20 @@ export default function ProjectFiles({ files, directories, currentPath, unstaged
         const dirtyClass = changed ? 'worktree-unstaged' : '';
         if (folders.has(path)) {
           return (
-            <div onClick={() => onOpenFolder(path + '\\')} className='DirLine' key={path}>
-              <div className='centerFileLine'>
-                <FolderIcon className='marginAuto fileSvgFolderLine' width={40} height={40} />
-                <span className={`FileText marginAuto ${dirtyClass}`}>{name}</span>
-              </div>
-              <span className='FileText'>Date</span>
-            </div>
+            <button type='button' onClick={() => onOpenFolder(path + '\\')} className='project-entry' key={path}>
+              <PixelIcon name='folder' size={24} className='project-entry-icon' />
+              <span className={`project-entry-name ${dirtyClass}`}>{name}</span>
+              {changed ? <small className='project-entry-status'>Modified</small> : <small className='project-entry-type'>Folder</small>}
+            </button>
           );
         }
 
         return (
-          <div onClick={() => onOpenFile(path)} className='FileLine' key={path}>
-            <div className='centerFileLine'>
-              <DocumentIcon className='marginAuto fileSvgFileLine' width={40} height={40} />
-              <span className={`marginAuto FileText ${dirtyClass}`}>{name}</span>
-            </div>
-            <span className='FileText'>Date</span>
-          </div>
+          <button type='button' onClick={() => onOpenFile(path)} className='project-entry' key={path}>
+            <PixelIcon name='commit' size={22} className='project-entry-icon' />
+            <span className={`project-entry-name ${dirtyClass}`}>{name}</span>
+            {changed ? <small className='project-entry-status'>Modified</small> : <small className='project-entry-type'>File</small>}
+          </button>
         );
       })}
     </div>

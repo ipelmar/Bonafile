@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ethers } from 'ethers';
 import { useNavigate } from 'react-router-dom';
 import { localAPI } from '../utils/localAPI';
+import PixelIcon from './PixelIcon';
 
 function ReviewList({ title, reviews, canReview, busy, onVote, onPreview }) {
   return (
@@ -119,7 +120,7 @@ export default function ReviewQueues({ name, contract, account, refreshKey, onAc
   return (
     <PixelPanel>
       <div className='worktree-heading'>
-        <h2>Pending approvals</h2>
+        <h2><PixelIcon name='team' size={23} /> Pending approvals</h2>
       </div>
       {error && <p role='alert' className='worktree-unstaged'>{error}</p>}
       {loading ? <p role='status'>Loading reviews…</p> : (

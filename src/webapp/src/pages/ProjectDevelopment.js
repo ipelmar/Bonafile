@@ -18,6 +18,7 @@ import useTokenDistribution from '../hooks/useTokenDistribution';
 import "../css/spinnerWhite.css";
 import AddressAvatar from '../components/AddressAvatar';
 import useLiveUpdates from '../hooks/useLiveUpdates';
+import PixelIcon from '../components/PixelIcon';
 
 
 function ProjectDevelopment() {
@@ -273,14 +274,19 @@ function ProjectDevelopment() {
                     <img className="HomeButton" src={LeftArrowSvg} alt="" />
                 </motion.div>
 
+                <div className='development-context'>
+                  <PixelIcon name='sparkle' size={24} />
+                  <span><strong>Development</strong><small>{projectName}</small></span>
+                </div>
+
                 {projectState.state !== 353 ?
                 <>
                 <motion.div onClick={openModalUpdate} whileTap={{y: 6}} whileHover={{y: 3}}   transition={{ type: "spring", duration: 0.6 }} className='projectHeader toTheEnd changesButton'>
-                    <h1>Update</h1>
+                    <h1><PixelIcon name='folder' size={19} /> Update</h1>
                 </motion.div>
 
                 {!reviewWorkflow && <motion.div onClick={() => {openModal()}} whileTap={{y: 6}} whileHover={{y: 3}}   transition={{ type: "spring", duration: 0.6 }} className='projectHeader toTheEnd changesButton'>
-                    <h1>Saved patches</h1>
+                    <h1><PixelIcon name='commit' size={19} /> Saved patches</h1>
                 </motion.div>}
                 </>
                 :

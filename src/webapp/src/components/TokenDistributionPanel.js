@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { formatAddress } from '../utils/formatAddress';
 import AddressAvatar from './AddressAvatar';
+import PixelIcon from './PixelIcon';
 
 export default function TokenDistributionPanel({
   distribution, onChangeAmount, onDistribute, onClaim, onStart,
@@ -76,7 +77,7 @@ export default function TokenDistributionPanel({
         {distributionCountdown ? (
           <>
             <div>
-              <h2 className='contributor-list-heading'>Contributors <small>({distribution.addresses.length})</small></h2>
+              <h2 className='contributor-list-heading'><PixelIcon name='team' size={21} /> Contributors <small>({distribution.addresses.length})</small></h2>
               <div className='payTokens'>
                 {distribution.addresses.map(({ address, sendTo, changesOrProposalsCount }, index) => (
                   <div key={address} className='payTokensDiv'>

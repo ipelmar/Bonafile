@@ -5,6 +5,7 @@ import Home from './pages/Home';
 import CreateNewProject from './pages/CreateNewProject';
 import './css/App.css';
 import './css/Modal.css';
+import './css/ui-refresh.css';
 import { WalletProvider, useWallet } from './utils/WalletContext';
 import ProjectPage from './pages/ProjectPage';
 import ProjectDevelopment from './pages/ProjectDevelopment';

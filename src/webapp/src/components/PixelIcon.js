@@ -1,0 +1,33 @@
+import React from 'react';
+
+const shapes = {
+  project: 'M2 2h5v2h2v2h5v2h2v7H0V4h2V2zm2 2v2H2v7h12V8h-2V6H7V4H4z',
+  branch: 'M3 1h3v3H5v2h5V4h3v3h-3V6H6v4h4v2H6v2h1v3H4v-3h1v-4H4V7h1V4H3V1zm7 8h3v3h-1v2h1v3h-3v-3h1v-2h-1V9z',
+  fork: 'M2 1h3v3H4v2h4V4h3v3H8v2h4v2H8v2h1v3H6v-3h1v-2H4V4H2V1zm9 8h3v3h-1v2h1v3h-3v-3h1v-2h-1V9z',
+  merge: 'M2 1h3v3H4v2h4V4h3v3H8v2H5v2h2v3h1v3H5v-3h1v-1H4V4H2V1zm8 8h3v3h-1v2h1v3h-3v-3h1v-2h-1V9z',
+  team: 'M2 2h4v4H2V2zm8 0h4v4h-4V2zM1 8h6v2H5v2H2v2H0v-3h2V9H1V8zm7 0h7v2h-2v2h-1v3h-2v-3H8v-2H7v-2h1zm1 6h5v2H9v-2z',
+  commit: 'M1 2h14v3H1V2zm2 2v1h2V4H3zm-2 4h14v3H1V8zm2 2v1h2v-1H3zm-2 4h14v3H1v-3zm2 2v1h2v-1H3z',
+  sparkle: 'M7 0h2v5h5v2H9v5H7V7H2V5h5V0zm6 9h2v2h2v2h-2v2h-2v-2h-2v-2h2V9z',
+  folder: 'M1 2h5l2 2h7v10H1V2zm2 2v8h10V6H7L5 4H3z',
+  previous: 'M10 1h4v3h-2v2h-2v2H8v2h2v2h2v2h2v3h-4v-2H8v-2H6v-2H4V8h2V6h2V4h2V1z',
+  next: 'M6 1h4v3h2v2h2v2h2v4h-2v2h-2v2h-2v2H6v-3h2v-2h2v-2h2V9h-2V7H8V5H6V1z',
+};
+
+export default function PixelIcon({ name = 'project', className = '', size = 22, title }) {
+  return (
+    <svg
+      className={`pixel-icon ${className}`}
+      width={size}
+      height={size}
+      viewBox='0 0 16 16'
+      fill='currentColor'
+      shapeRendering='crispEdges'
+      aria-hidden={title ? undefined : 'true'}
+      role={title ? 'img' : undefined}
+      focusable='false'
+    >
+      {title && <title>{title}</title>}
+      <path d={shapes[name] || shapes.project} />
+    </svg>
+  );
+}

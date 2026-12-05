@@ -2,6 +2,7 @@ import { PixelPanel, PixelButton } from './PixelUI';
 import React, { useEffect, useState } from 'react';
 import { localAPI } from '../utils/localAPI';
 import PixelDialog from './PixelDialog';
+import PixelIcon from './PixelIcon';
 
 const shortCID = cid => {
   const value = String(cid || '');
@@ -53,7 +54,7 @@ export default function CommitHistory({ name, contract, refreshKey = 0 }) {
 
   return (
     <PixelPanel className='commit-history'>
-      <h2>Commit history ({commits.length})</h2>
+      <h2><PixelIcon name='commit' size={23} /> Commit history <small>({commits.length})</small></h2>
       {error && <p role='alert' className='worktree-unstaged'>{error}</p>}
       {loading && <p role='status'>Loading commit history…</p>}
       {!loading && !error && commits.length === 0 && <p>No commits yet.</p>}

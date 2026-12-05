@@ -4,6 +4,7 @@ import { localAPI } from '../utils/localAPI';
 import { historyHash } from '../utils/historyHash';
 import { useWallet } from '../utils/WalletContext';
 import PixelDialog from './PixelDialog';
+import PixelIcon from './PixelIcon';
 
 function ChangeList({ title, changes, action, busy, onApply, staged }) {
   const [selected, setSelected] = useState([]);
@@ -22,7 +23,7 @@ function ChangeList({ title, changes, action, busy, onApply, staged }) {
 
   return (
     <section className='worktree-list'>
-      <h3>{title} ({changes.length})</h3>
+      <h3 className='panel-subheading'><PixelIcon name={staged ? 'commit' : 'folder'} size={18} /> {title} <small>({changes.length})</small></h3>
       {changes.length === 0 && <p>No {title.toLowerCase()} changes</p>}
       {changes.length > 0 && (
         <>
@@ -135,7 +136,7 @@ export default function WorktreePanel({ name, contract, onPublish, onUpdate }) {
   return (
     <PixelPanel>
       <div className='worktree-heading'>
-        <h2>Working tree</h2>
+        <h2><PixelIcon name='branch' size={23} /> Working tree</h2>
       </div>
       {error && <p role='alert' className='worktree-unstaged'>{error}</p>}
       {!worktree && !error && <p role='status'>Checking local changes…</p>}
@@ -171,7 +172,7 @@ export default function WorktreePanel({ name, contract, onPublish, onUpdate }) {
             </div>
           )}
           <section className='worktree-list'>
-            <h3>Local commits ({status.commits.length})</h3>
+            <h3 className='panel-subheading'><PixelIcon name='commit' size={18} /> Local commits <small>({status.commits.length})</small></h3>
             {reviewWorkflow && !canPropose && (
               <p>Only the maintainer of a feature branch can request commit review. Main changes through a reviewed merge.</p>
             )}
