@@ -63,6 +63,77 @@ func (s *Service) checkoutState(dir string) (string, error) {
 	return s.migrateCheckout(dir, d)
 }
 
+// AttachCheckout links a checkout found in a working directory into this
+// deployment's project registry. The checkout's .patches directory remains
+// the source of its branch and working state.
+func (s *Service) AttachCheckout(name, workspace string) error {
+	dir, unlock, err := s.lockProject(name)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+
+	workspace, err = s.resolveWorkspace(workspace)
+	if err != nil {
+		return err
+	}
+	patches := filepath.Join(workspace, ".patches")
+	if info, err := os.Stat(patches); err != nil {
+		return fmt.Errorf("locate current checkout metadata: %w", err)
+	} else if !info.IsDir() {
+		return fmt.Errorf("checkout metadata %q is not a directory", patches)
+	}
+
+	state := filepath.Join(patches, "branches", name)
+	if info, statErr := os.Stat(state); errors.Is(statErr, fs.ErrNotExist) {
+		state = patches
+	} else if statErr != nil {
+		return statErr
+	} else if !info.IsDir() {
+		return fmt.Errorf("branch metadata %q is not a directory", state)
+	}
+	details, err := readDetails(state)
+	if err != nil {
+		return fmt.Errorf("read checkout metadata for %q: %w", name, err)
+	}
+	if details.Name != name {
+		return fmt.Errorf("checkout metadata names %q, not %q", details.Name, name)
+	}
+	if details.Path != "" {
+		metadataWorkspace, err := s.resolveWorkspace(details.Path)
+		if err != nil {
+			return err
+		}
+		if metadataWorkspace != workspace {
+			return fmt.Errorf("checkout metadata points to %q, not %q", metadataWorkspace, workspace)
+		}
+	}
+
+	locatorPath := filepath.Join(dir, "checkout.json")
+	data, err := os.ReadFile(locatorPath)
+	if err == nil {
+		var locator checkoutLocation
+		if err := json.Unmarshal(data, &locator); err != nil {
+			return fmt.Errorf("decode checkout locator: %w", err)
+		}
+		registered, err := s.resolveWorkspace(locator.Path)
+		if err != nil {
+			return err
+		}
+		if registered != workspace {
+			return fmt.Errorf("project %q is already linked to %q", name, registered)
+		}
+		return nil
+	}
+	if !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	return writeStateFile(dir, "checkout.json", checkoutLocation{Path: workspace})
+}
+
 func (s *Service) register(dir string, d details) error {
 	return s.registerCheckout(dir, d, false)
 }

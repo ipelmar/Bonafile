@@ -135,7 +135,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		if len(commandArgs) != 0 {
 			return errors.New("status uses the checkout in the current directory and takes no project name")
 		}
-		name, err := currentProject()
+		name, err := attachCurrentCheckout(service)
 		if err != nil {
 			return err
 		}
@@ -148,11 +148,13 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return runStage(ctx, service, command, commandArgs, stdout, stderr)
 	case "commit":
 		return runCommit(ctx, service, commandArgs, stdout, stderr)
+	case "checkout":
+		return runCheckout(ctx, service, commandArgs, chainEndpoint, httpClient, stdout)
 	case "log":
 		if len(commandArgs) != 0 {
 			return errors.New("log uses the checkout in the current directory and takes no project name")
 		}
-		name, err := currentProject()
+		name, err := attachCurrentCheckout(service)
 		if err != nil {
 			return err
 		}
@@ -279,6 +281,7 @@ Commands:
   stage [paths…]           Stage paths in this checkout (use --all for everything)
   unstage [paths…]         Unstage paths in this checkout (use --all for everything)
   commit                   Create a local commit from staged changes in this checkout
+  checkout <branch>        Switch this folder to an accepted branch
   log                      Show local commits for this checkout
   ipfs add <file>          Store a file in IPFS and print its CID
   ipfs cat <cid>           Write an IPFS object to stdout
@@ -309,10 +312,10 @@ func splitOrigins(value string) []string {
 	return origins
 }
 
-func currentProject() (string, error) {
+func currentProject() (string, string, error) {
 	workingDirectory, err := os.Getwd()
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	for directory := workingDirectory; ; directory = filepath.Dir(directory) {
 		for _, file := range []string{
@@ -331,10 +334,10 @@ func currentProject() (string, error) {
 				continue
 			}
 			if metadata.Branch != "" {
-				return metadata.Branch, nil
+				return metadata.Branch, directory, nil
 			}
 			if metadata.Name != "" {
-				return metadata.Name, nil
+				return metadata.Name, directory, nil
 			}
 		}
 		parent := filepath.Dir(directory)
@@ -342,7 +345,18 @@ func currentProject() (string, error) {
 			break
 		}
 	}
-	return "", errors.New("no Bonafile checkout found; run this command from inside a project directory")
+	return "", "", errors.New("no Bonafile checkout found; run this command from inside a project directory")
+}
+
+func attachCurrentCheckout(service *project.Service) (string, error) {
+	name, workspace, err := currentProject()
+	if err != nil {
+		return "", err
+	}
+	if err := service.AttachCheckout(name, workspace); err != nil {
+		return "", err
+	}
+	return name, nil
 }
 
 func runStage(ctx context.Context, service *project.Service, command string, args []string, stdout, stderr io.Writer) error {
@@ -352,7 +366,7 @@ func runStage(ctx context.Context, service *project.Service, command string, arg
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
-	name, err := currentProject()
+	name, err := attachCurrentCheckout(service)
 	if err != nil {
 		return err
 	}
@@ -390,7 +404,7 @@ func runCommit(ctx context.Context, service *project.Service, args []string, std
 	if strings.TrimSpace(*message) == "" && !*amend {
 		return errors.New("commit title required; use -m <title>")
 	}
-	name, err := currentProject()
+	name, err := attachCurrentCheckout(service)
 	if err != nil {
 		return err
 	}
@@ -399,6 +413,40 @@ func runCommit(ctx context.Context, service *project.Service, args []string, std
 		return err
 	}
 	_, err = fmt.Fprintf(stdout, "[%s] %s\n", commit.ID, commit.Message)
+	return err
+}
+
+func runCheckout(ctx context.Context, service *project.Service, args []string, rpcEndpoint string, client *http.Client, stdout io.Writer) error {
+	if len(args) != 1 {
+		return errors.New("usage: bonafile checkout <branch>")
+	}
+	currentName, workspace, err := currentProject()
+	if err != nil {
+		return err
+	}
+	if err := service.AttachCheckout(currentName, workspace); err != nil {
+		return err
+	}
+	manifest := os.Getenv("BONAFILE_CONTRACT_DEPLOYMENT")
+	if manifest == "" {
+		manifest = findLocalDeploymentManifest()
+	}
+	if manifest == "" {
+		return errors.New("contract deployment not configured; set BONAFILE_CONTRACT_DEPLOYMENT to a deployment manifest")
+	}
+	branch := args[0]
+	changes, err := chain.AcceptedChanges(ctx, manifest, rpcEndpoint, branch, client)
+	if err != nil {
+		return err
+	}
+	if len(changes) == 0 {
+		return fmt.Errorf("branch %q has no accepted changes", branch)
+	}
+	path, err := service.CheckoutBranch(ctx, currentName, branch, changes)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(stdout, "Switched to branch %s\nWorking directory: %s\n", branch, path)
 	return err
 }
 
