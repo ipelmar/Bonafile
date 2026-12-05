@@ -51,7 +51,7 @@ is_target_process() {
 }
 
 stop_managed_process() {
-  local pid_file=$1 name pid
+  local pid_file=$1 name=$2 pid
   [[ -f "$pid_file" ]] || return 0
   read -r pid <"$pid_file" || pid=
   if [[ ! "$pid" =~ ^[0-9]+$ ]] || (( pid < 2 )); then
