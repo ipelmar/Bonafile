@@ -1,16 +1,21 @@
 # Bonafile
 
-Bonafile is a Go client for decentralized project history. It stores snapshots and patches in IPFS and uses the existing Decommit smart-contract interface for shared project history, branches, merges, and voting.
+Bonafile is an open-source, blockchain-based alternative to GitHub, built around peer-to-peer collaboration and censorship-resistant project history. Project snapshots and patches live on IPFS, while smart contracts coordinate shared history, branches, merges, and community review. The goal is to make code hosting more open and resilient by removing dependence on a single centralized platform.
 
-The repository contains the command-line client, the local service used by the web app, the React wallet UI, and the updated Solidity source. Existing on-chain contract and event names remain compatible.
+Bonafile is still in development. Its current design uses a local Go client and service, a React wallet interface, IPFS storage, and Solidity contracts. The repository contains the client, web app, and contract source; the existing Decommit contract interface is retained where applicable.
 
-## What it does
+## Current features
 
-- Track local project folders and store immutable snapshots in IPFS.
-- Review staged and unstaged changes, create local commits, and keep patch descriptions.
-- Publish commits and propose branch merges for token-weighted approval.
-- Check out branches into the local working folder while keeping branch indexes and commits under `.patches/`.
-- Stream local changes and contract events to the web UI over WebSockets.
+- Track local project folders and store snapshots and patches in IPFS.
+- Stage and unstage selected files, inspect working changes, and create commits with titles and descriptions.
+- Work with branches, switch or check out project history into the local folder, and keep local history data in `.patches/`.
+- Publish commits and propose branch merges for token-weighted community review. Voting power reflects token balances; voting does not spend tokens.
+- Use the browser wallet UI for on-chain actions and receive local file and contract updates over WebSockets.
+- Use the Go CLI for local project operations and direct IPFS access.
+
+## Project goals
+
+Bonafile aims to provide a practical alternative to centralized code-hosting services: familiar project and branch workflows, peer-to-peer content storage, and transparent on-chain coordination. The longer-term goal is to make it easier for contributors to host, review, and collaborate on projects without relying on one company or one platform to control access. Censorship resistance is a design goal; the project is experimental and does not yet guarantee availability or censorship-free operation.
 
 ## Quick start
 
