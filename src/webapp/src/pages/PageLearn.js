@@ -18,7 +18,7 @@ const PageLearn = ({scroll}) => {
       [".titleLearnButton", { opacity: 1 }, { ease: "easeOut", duration: 3, at: 1 }],
     ]);
     animControls.current.pause();
-  }, []);
+  }, [animControls]);
 
 
   return (
