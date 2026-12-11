@@ -1,0 +1,216 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"strings"
+
+	"github.com/ipelmar/bonafile/src/chain"
+	"github.com/ipelmar/bonafile/src/project"
+)
+
+func deploymentManifest() (string, error) {
+	manifest := os.Getenv("BONAFILE_CONTRACT_DEPLOYMENT")
+	if manifest == "" {
+		manifest = findLocalDeploymentManifest()
+	}
+	if manifest == "" {
+		return "", errors.New("contract deployment not configured; set BONAFILE_CONTRACT_DEPLOYMENT to a deployment manifest")
+	}
+	return manifest, nil
+}
+
+func runPublish(ctx context.Context, service *project.Service, args []string, rpcEndpoint, from string, signer *chain.TransactionSigner, client *http.Client, stdout io.Writer) error {
+	if len(args) != 0 {
+		return errors.New("usage: bonafile publish")
+	}
+	name, err := attachCurrentCheckout(service)
+	if err != nil {
+		return err
+	}
+	status, err := service.WorkStatus(ctx, name)
+	if err != nil {
+		return err
+	}
+	if len(status.Commits) == 0 {
+		return errors.New("there are no local commits to publish")
+	}
+	manifest, err := deploymentManifest()
+	if err != nil {
+		return err
+	}
+	history, err := chain.AcceptedChanges(ctx, manifest, rpcEndpoint, name, client)
+	if err != nil {
+		return err
+	}
+	commit := status.Commits[0]
+	cid, err := service.PublishCommit(ctx, name, commit.ID, history)
+	if err != nil {
+		return err
+	}
+	tx, err := chain.ProposeBranchCommit(ctx, manifest, rpcEndpoint, from, name, cid, history, signer, client)
+	if err != nil {
+		return err
+	}
+	if err := chain.WaitForTransaction(ctx, manifest, rpcEndpoint, tx, client); err != nil {
+		return err
+	}
+	if err := service.ConfirmCommit(name, commit.ID, cid); err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(stdout, "%s %s\n%s %s\n", styleFor(stdout).success("Submitted for review"), styleFor(stdout).hash(cid), styleFor(stdout).muted("Transaction:"), styleFor(stdout).hash(tx))
+	return err
+}
+
+func runReviews(ctx context.Context, service *project.Service, args []string, rpcEndpoint string, client *http.Client, stdout io.Writer) error {
+	target := ""
+	if len(args) > 1 {
+		return errors.New("usage: bonafile reviews [project-or-branch]")
+	}
+	if len(args) == 1 {
+		target = args[0]
+	} else {
+		name, _, err := currentProject()
+		if err != nil {
+			return err
+		}
+		target = name
+	}
+	manifest, err := deploymentManifest()
+	if err != nil {
+		return err
+	}
+	pending, err := chain.ProjectChanges(ctx, manifest, rpcEndpoint, target, false, client)
+	if err != nil {
+		return err
+	}
+	style := styleFor(stdout)
+	if len(pending) == 0 {
+		_, err := fmt.Fprintf(stdout, "%s %s\n", style.muted("No pending reviews for"), style.brand(target))
+		return err
+	}
+	if _, err := fmt.Fprintf(stdout, "%s %s\n", style.heading("Pending reviews for"), style.brand(target)); err != nil {
+		return err
+	}
+	for _, cid := range pending {
+		info, _ := service.PatchInfo(ctx, cid)
+		label := info.Title
+		if label == "" {
+			label = "Pending review"
+		}
+		if _, err := fmt.Fprintf(stdout, "  %s  %s\n", style.hash(cid), label); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func runVote(ctx context.Context, args []string, rpcEndpoint, from string, signer *chain.TransactionSigner, client *http.Client, stdout, stderr io.Writer) error {
+	flags := flag.NewFlagSet("bonafile vote", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	approve := flags.Bool("approve", false, "approve the pending review")
+	withdraw := flags.Bool("withdraw", false, "withdraw your existing approval")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if len(flags.Args()) != 1 || *approve == *withdraw {
+		return errors.New("usage: bonafile vote (--approve | --withdraw) <cid>")
+	}
+	name, _, err := currentProject()
+	if err != nil {
+		return err
+	}
+	manifest, err := deploymentManifest()
+	if err != nil {
+		return err
+	}
+	tx, err := chain.Vote(ctx, manifest, rpcEndpoint, from, name, flags.Args()[0], *approve, signer, client)
+	if err != nil {
+		return err
+	}
+	if err := chain.WaitForTransaction(ctx, manifest, rpcEndpoint, tx, client); err != nil {
+		return err
+	}
+	verb := "Vote withdrawn"
+	if *approve {
+		verb = "Review approved"
+	}
+	_, err = fmt.Fprintf(stdout, "%s\n%s %s\n", styleFor(stdout).success(verb), styleFor(stdout).muted("Transaction:"), styleFor(stdout).hash(tx))
+	return err
+}
+
+func runMerge(ctx context.Context, service *project.Service, args []string, rpcEndpoint, from string, signer *chain.TransactionSigner, client *http.Client, stdout, stderr io.Writer) error {
+	flags := flag.NewFlagSet("bonafile merge", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	title := flags.String("m", "", "merge title (required)")
+	description := flags.String("description", "", "merge description")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if strings.TrimSpace(*title) == "" {
+		return errors.New("merge title required; use -m <title>")
+	}
+	if len(flags.Args()) < 1 || len(flags.Args()) > 2 {
+		return errors.New("usage: bonafile merge -m <title> <source-branch> [target-branch]")
+	}
+	target, _, err := currentProject()
+	if err != nil {
+		return err
+	}
+	source := flags.Args()[0]
+	repository := repositoryName(target)
+	if source == "main" {
+		source = repository
+	} else if !strings.Contains(source, "@") && source != repository {
+		source = repository + "@" + source
+	}
+	if len(flags.Args()) == 2 {
+		target = flags.Args()[1]
+		if target == "main" {
+			target = repository
+		} else if !strings.Contains(target, "@") && target != repository {
+			target = repository + "@" + target
+		}
+	}
+	manifest, err := deploymentManifest()
+	if err != nil {
+		return err
+	}
+	sourceHistory, err := chain.AcceptedChanges(ctx, manifest, rpcEndpoint, source, client)
+	if err != nil {
+		return err
+	}
+	targetHistory, err := chain.AcceptedChanges(ctx, manifest, rpcEndpoint, target, client)
+	if err != nil {
+		return err
+	}
+	checkpointLength, err := chain.MergeCheckpointLength(ctx, manifest, rpcEndpoint, target, source, client)
+	if err != nil {
+		return err
+	}
+	if checkpointLength > uint64(len(sourceHistory)) {
+		return errors.New("contract merge checkpoint is newer than the source history; update the local project")
+	}
+	var checkpoint []string
+	if checkpointLength > 0 {
+		checkpoint = sourceHistory[:checkpointLength]
+	}
+	cid, err := service.CreateMergePatch(ctx, targetHistory, sourceHistory, checkpoint, project.PatchInfo{Title: *title, Description: *description, SourceBranch: source})
+	if err != nil {
+		return err
+	}
+	tx, err := chain.ProposeMerge(ctx, manifest, rpcEndpoint, from, source, target, cid, sourceHistory, targetHistory, signer, client)
+	if err != nil {
+		return err
+	}
+	if err := chain.WaitForTransaction(ctx, manifest, rpcEndpoint, tx, client); err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(stdout, "%s %s → %s\n%s %s\n", styleFor(stdout).success("Merge proposed"), styleFor(stdout).brand(source), styleFor(stdout).brand(target), styleFor(stdout).muted("Transaction:"), styleFor(stdout).hash(tx))
+	return err
+}

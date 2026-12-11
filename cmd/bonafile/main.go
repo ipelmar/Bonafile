@@ -58,10 +58,14 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	}
 	projectsDirectory := defaultProjectsDirectory()
 	chainEndpoint := os.Getenv("BONAFILE_CHAIN_RPC")
+	chainAccount := os.Getenv("BONAFILE_FROM")
+	keystoreDirectory := defaultKeystoreDirectory()
 	flags := flag.NewFlagSet("bonafile", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	flags.StringVar(&endpoint, "ipfs-api", endpoint, "Kubo HTTP RPC base URL")
 	flags.StringVar(&chainEndpoint, "chain-rpc", chainEndpoint, "Ethereum JSON-RPC URL for project lookup")
+	flags.StringVar(&chainAccount, "from", chainAccount, "wallet address for contract transactions")
+	flags.StringVar(&keystoreDirectory, "keystore", keystoreDirectory, "encrypted local wallet directory")
 	timeout := flags.Duration("timeout", 5*time.Minute, "operation timeout")
 	listen := flags.String("listen", "127.0.0.1:8000", "local web server address")
 	state := flags.String("projects", projectsDirectory, "local project registry directory")
@@ -96,6 +100,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	command, commandArgs := args[0], args[1:]
+	if command == "wallet" {
+		return runWallet(commandArgs, keystoreDirectory, stdout, stderr)
+	}
 	if command == "run-client" {
 		if len(commandArgs) == 0 {
 			return serve(ctx, *listen, *state, *web, splitOrigins(*webOrigins), *timeout, store, stderr)
@@ -121,8 +128,17 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, *timeout)
 	defer cancel()
+	txSigner, err := prepareTransactionSigner(keystoreDirectory, chainAccount, args, stderr)
+	if err != nil {
+		return err
+	}
+	if txSigner != nil {
+		chainAccount = txSigner.From
+	}
 
 	switch command {
+	case "create":
+		return runCreate(ctx, service, commandArgs, chainEndpoint, chainAccount, txSigner, httpClient, stdout)
 	case "init":
 		if len(commandArgs) != 2 {
 			return errors.New("usage: bonafile init <project> <existing-folder>")
@@ -149,12 +165,34 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return printStatus(stdout, name, status)
 	case "stage", "unstage":
 		return runStage(ctx, service, command, commandArgs, stdout, stderr)
+	case "diff":
+		return runDiff(ctx, service, commandArgs, stdout, stderr)
+	case "restore":
+		return runRestore(ctx, service, commandArgs, stdout, stderr)
+	case "update":
+		return runUpdate(ctx, service, commandArgs, chainEndpoint, httpClient, stdout, stderr)
 	case "commit":
 		return runCommit(ctx, service, commandArgs, stdout, stderr)
 	case "checkout":
 		return runCheckout(ctx, service, commandArgs, chainEndpoint, httpClient, stdout)
 	case "branch":
-		return runBranch(ctx, service, commandArgs, chainEndpoint, httpClient, stdout)
+		return runBranch(ctx, service, commandArgs, chainEndpoint, chainAccount, txSigner, httpClient, stdout)
+	case "publish":
+		return runPublish(ctx, service, commandArgs, chainEndpoint, chainAccount, txSigner, httpClient, stdout)
+	case "reviews":
+		return runReviews(ctx, service, commandArgs, chainEndpoint, httpClient, stdout)
+	case "vote":
+		return runVote(ctx, commandArgs, chainEndpoint, chainAccount, txSigner, httpClient, stdout, stderr)
+	case "merge":
+		return runMerge(ctx, service, commandArgs, chainEndpoint, chainAccount, txSigner, httpClient, stdout, stderr)
+	case "projects":
+		return runProjects(ctx, commandArgs, chainEndpoint, httpClient, stdout)
+	case "info":
+		return runInfo(ctx, commandArgs, chainEndpoint, httpClient, stdout)
+	case "contributors":
+		return runContributors(ctx, commandArgs, chainEndpoint, chainAccount, httpClient, stdout)
+	case "distribution":
+		return runDistribution(ctx, commandArgs, chainEndpoint, chainAccount, txSigner, httpClient, stdout)
 	case "log":
 		if len(commandArgs) != 0 {
 			return errors.New("log uses the checkout in the current directory and takes no project name")
@@ -278,21 +316,38 @@ func printUsage(out io.Writer) {
 	fmt.Fprintf(out, "%s\n  bonafile [global flags] <command> [arguments]\n\n", style.heading("Usage:"))
 	fmt.Fprintf(out, "%s\n", style.heading("Commands:"))
 	fmt.Fprintln(out, `  services                 Start or stop Bonafile, its local app, and IPFS support
+  create <name> [folder]   Create a project locally and publish it on-chain
   clone <project-name>     Download a project into the current directory
   init <project> <folder>  Track an existing folder and store its base snapshot
   status                   Show staged, unstaged, and local commits for this checkout
   stage [paths…]           Stage paths in this checkout (use --all to stage everything)
   unstage [paths…]         Remove paths from the index (use --all to unstage everything)
+  diff [--staged] [paths…] Show staged or unstaged file changes
+  restore [--staged]       Discard worktree edits or unstage selected changes
+  update                   Bring the current branch up to accepted chain history
   commit                   Create a local commit from staged changes in this checkout
   branch                   List branches for this checkout
-  checkout <branch>        Switch to an accepted branch
+  branch create <name>     Create and switch to a feature branch
+  branch fork <name>       Fork the current project into a new project
+  checkout <branch>        Switch to an accepted branch (also updates files)
   log                      Show local commits for this checkout
+  publish                  Submit the oldest local commit for voting
+  reviews                  List pending commit and merge reviews
+  vote --approve <cid>     Vote on a pending review (or --withdraw)
+  merge -m <title> <source> [target]  Propose merging branches
+  projects                 List on-chain projects
+  info [project]           Show project history and contributor summary
+  contributors [project]   Show contributors and voting power
+  distribution [action]    View or manage voting-token distribution
+  wallet <action>          Create, import, or list encrypted local wallets
   ipfs add <file>          Store a file in IPFS and print its CID
   ipfs cat <cid>           Write an IPFS object to stdout
   version                  Print the CLI version`)
 	fmt.Fprintf(out, "\n%s\n", style.heading("Global flags (must precede the command):"))
 	fmt.Fprintln(out, `  --ipfs-api URL           Kubo HTTP RPC base URL (default http://127.0.0.1:5001)
-  --chain-rpc URL          Ethereum JSON-RPC URL used by project and branch lookups
+  --chain-rpc URL          Ethereum JSON-RPC URL for reads and transactions
+  --from ADDRESS           Wallet address for contract transactions (or BONAFILE_FROM)
+  --keystore DIR           Encrypted local wallet directory (or BONAFILE_KEYSTORE)
   --projects DIR           Local project registry (default per-user config directory)
   --timeout DURATION       Operation timeout (default 5m)
   --listen ADDRESS         Local web server address (default 127.0.0.1:8000)
@@ -391,6 +446,11 @@ func runStage(ctx context.Context, service *project.Service, command string, arg
 	return err
 }
 
+type stringListFlag []string
+
+func (s *stringListFlag) String() string         { return strings.Join(*s, ",") }
+func (s *stringListFlag) Set(value string) error { *s = append(*s, value); return nil }
+
 func runCommit(ctx context.Context, service *project.Service, args []string, stdout, stderr io.Writer) error {
 	flags := flag.NewFlagSet("bonafile commit", flag.ContinueOnError)
 	flags.SetOutput(stderr)
@@ -467,61 +527,6 @@ func runCheckout(ctx context.Context, service *project.Service, args []string, r
 	style := styleFor(stdout)
 	_, err = fmt.Fprintf(stdout, "%s %s\n%s %s\n", style.success("Switched to branch"), style.brand(branch), style.muted("Working directory:"), path)
 	return err
-}
-
-func runBranch(ctx context.Context, service *project.Service, args []string, rpcEndpoint string, client *http.Client, stdout io.Writer) error {
-	if len(args) != 0 {
-		return errors.New("usage: bonafile branch")
-	}
-	currentName, workspace, err := currentProject()
-	if err != nil {
-		return err
-	}
-	if err := service.AttachCheckout(currentName, workspace); err != nil {
-		return err
-	}
-	manifest := os.Getenv("BONAFILE_CONTRACT_DEPLOYMENT")
-	if manifest == "" {
-		manifest = findLocalDeploymentManifest()
-	}
-	if manifest == "" {
-		return errors.New("contract deployment not configured; set BONAFILE_CONTRACT_DEPLOYMENT to a deployment manifest")
-	}
-	branches, err := chain.RepositoryBranches(ctx, manifest, rpcEndpoint, currentName, client)
-	if err != nil {
-		return err
-	}
-	repository := repositoryName(currentName)
-	style := styleFor(stdout)
-	if _, err := fmt.Fprintf(stdout, "%s %s\n", style.heading("Branches"), style.brand(repository)); err != nil {
-		return err
-	}
-	all := append([]string{repository}, branches...)
-	for _, name := range all {
-		label := "main"
-		if name != repository {
-			label = strings.TrimPrefix(name, repository+"@")
-		}
-		marker := style.muted("  ")
-		if name == currentName {
-			marker = style.success("* ")
-		}
-		if name == currentName {
-			label = style.success(label)
-		}
-		if _, err := fmt.Fprintf(stdout, "%s%s\n", marker, label); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func repositoryName(branch string) string {
-	repository, _, found := strings.Cut(branch, "@")
-	if found {
-		return repository
-	}
-	return branch
 }
 
 func runClone(ctx context.Context, service *project.Service, args []string, rpcEndpoint string, client *http.Client, stdout io.Writer) error {

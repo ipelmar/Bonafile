@@ -5,11 +5,13 @@ import Home from './pages/Home';
 import CreateNewProject from './pages/CreateNewProject';
 import './css/App.css';
 import './css/Modal.css';
+import './css/ui-refresh.css';
 import { WalletProvider, useWallet } from './utils/WalletContext';
 import ProjectPage from './pages/ProjectPage';
 import ProjectDevelopment from './pages/ProjectDevelopment';
 import AccountPage from './pages/AccountPage';
 import LandingPage from './pages/LandingPage';
+import HelpPage from './pages/HelpPage';
 
 import {
   BrowserRouter,
@@ -55,6 +57,7 @@ function AppRoutes() {
       <Routes>
         <Route path="/" element={<Home />}/>
         <Route path="/createNewProject" element={<CreateNewProject />}/>
+        <Route path="/help" element={<HelpPage />}/>
         <Route path="/project/:projectName" element={<ProjectPage />}/>
         <Route path="/:accountAddress" element={<AccountPage />}/>
         <Route path="/project/:projectName/:changeProposalOrGoBack/:value" element={<ProjectPage />}/>

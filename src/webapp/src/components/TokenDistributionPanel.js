@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { formatAddress } from '../utils/formatAddress';
 import AddressAvatar from './AddressAvatar';
+import PixelIcon from './PixelIcon';
+import { PixelButton } from './PixelUI';
 
 export default function TokenDistributionPanel({
   distribution, onChangeAmount, onDistribute, onClaim, onStart,
@@ -14,17 +16,24 @@ export default function TokenDistributionPanel({
     return () => clearInterval(timer);
   }, []);
 
-  function countdown(seconds, activity) {
-    if (!(seconds > 0)) return false;
-    const units = [[86400, 'days'], [3600, 'hours'], [60, 'minutes'], [1, 'seconds']];
-    const [unit, label] = units.find(([duration]) => seconds >= duration);
-    return `${Math.floor(seconds / unit)} ${label} until ${activity} ends`;
+  function formatCountdown(seconds) {
+    if (!(seconds > 0)) return null;
+    const remaining = Math.ceil(seconds);
+    const days = Math.floor(remaining / 86400);
+    const hours = Math.floor((remaining % 86400) / 3600);
+    const minutes = Math.floor((remaining % 3600) / 60);
+    const secs = remaining % 60;
+    if (days) return `${days}d ${hours}h`;
+    if (hours) return `${hours}:${String(minutes).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+    return `${String(minutes).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
   }
 
-  const distributionCountdown = countdown(distribution.lastDistributionTime - time, 'distribution');
-  const claimingCountdown = countdown(
-    distribution.lastDistributionTime + distribution.timeLockInterval - time, 'claiming',
-  );
+  const distributionSeconds = distribution.lastDistributionTime - time;
+  const distributionCountdown = formatCountdown(distributionSeconds);
+  const claimingActivity = distribution.lastDistributionTime > time
+    ? 'Claiming opens in'
+    : 'Claiming closes in';
+  const claimingCountdown = formatCountdown(distribution.lastDistributionTime + distribution.timeLockInterval - time);
 
   function formatNumber(number) {
     if (Number.isInteger(number)) {
@@ -39,8 +48,12 @@ export default function TokenDistributionPanel({
   return (
     <div className='lineShorter'>
       {distributionCountdown && (
-        <div className='distributionData'>
-          <span className='spanTimeToDistribution'>{distributionCountdown}</span>
+        <div className='distributionData round-countdown' aria-live='off'>
+          <PixelIcon name='clock' size={24} />
+          <div className='round-countdown-copy'>
+            <span>Round closes in</span>
+            <time dateTime={`PT${Math.ceil(distributionSeconds)}S`}>{distributionCountdown}</time>
+          </div>
         </div>
       )}
 
@@ -73,10 +86,16 @@ export default function TokenDistributionPanel({
       </div>
 
       <div className='distribution'>
+        <header className='distribution-heading'>
+          <h2>Token distribution</h2>
+          <span className={`distribution-status ${distributionCountdown ? 'is-open' : claimingCountdown && distribution.lastDistributionTime <= time ? 'is-claiming' : ''}`}>
+            {distributionCountdown ? 'Open' : claimingCountdown && distribution.lastDistributionTime <= time ? 'Claiming' : 'Ready'}
+          </span>
+        </header>
         {distributionCountdown ? (
           <>
             <div>
-              <h2 className='contributor-list-heading'>Contributors <small>({distribution.addresses.length})</small></h2>
+              <h2 className='contributor-list-heading'><PixelIcon name='team' size={21} /> Contributors <small>({distribution.addresses.length})</small></h2>
               <div className='payTokens'>
                 {distribution.addresses.map(({ address, sendTo, changesOrProposalsCount }, index) => (
                   <div key={address} className='payTokensDiv'>
@@ -103,21 +122,36 @@ export default function TokenDistributionPanel({
                 ))}
               </div>
             </div>
-            <button type='button' onClick={onDistribute} className='distributeButton'>Distribute</button>
+            <PixelButton primary type='button' onClick={onDistribute} className='distribution-action'>
+              <PixelIcon name='sparkle' size={18} /> Distribute tokens
+            </PixelButton>
           </>
         ) : (
-          <div className='center'>
+          <div className='distribution-empty-state'>
             {claimingCountdown ? (
               <>
-                <h1>{claimingCountdown}</h1>
+                <div className='claiming-countdown'>
+                  <PixelIcon name='clock' size={20} />
+                  <span>{claimingActivity}</span>
+                  <time>{claimingCountdown}</time>
+                </div>
                 {distribution.myPendingTokens !== 0 && (
-                  <h1 onClick={onClaim} className='StartDistributeButtonOrClaim'>
-                    Claim {distribution.myPendingTokens} Tokens
-                  </h1>
+                  <PixelButton primary type='button' onClick={onClaim} className='distribution-action'>
+                    Claim {distribution.myPendingTokens} tokens
+                  </PixelButton>
                 )}
               </>
             ) : (
-              <h1 onClick={onStart} className='StartDistributeButtonOrClaim'>Start Distribution</h1>
+              <>
+                <p>No distribution is active.</p>
+                <dl className='distribution-round-info'>
+                  <div><dt>Round status</dt><dd>Ready to start</dd></div>
+                  <div><dt>Your available power</dt><dd>{distribution.myBalance ?? '—'}</dd></div>
+                </dl>
+                <PixelButton primary type='button' onClick={onStart} className='distribution-action'>
+                  Start distribution
+                </PixelButton>
+              </>
             )}
           </div>
         )}
