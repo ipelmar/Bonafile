@@ -48,17 +48,30 @@ type rpcResponse struct {
 
 // AcceptedChanges returns the current accepted patch CIDs for a contract project.
 func AcceptedChanges(ctx context.Context, manifestPath, endpoint, projectName string, client *http.Client) ([]string, error) {
-	arguments, err := encodeStringBoolArguments(projectName, true)
+	return ProjectChanges(ctx, manifestPath, endpoint, projectName, true, client)
+}
+
+// ProjectChanges returns either accepted history or outstanding proposal CIDs.
+func ProjectChanges(ctx context.Context, manifestPath, endpoint, projectName string, accepted bool, client *http.Client) ([]string, error) {
+	arguments, err := encodeStringBoolArguments(projectName, accepted)
 	if err != nil {
 		return nil, err
 	}
 	encoded, err := callView(ctx, manifestPath, endpoint, functionSignature, arguments, client)
 	if err != nil {
-		return nil, fmt.Errorf("read accepted history for %q: %w", projectName, err)
+		kind := "pending proposals"
+		if accepted {
+			kind = "accepted history"
+		}
+		return nil, fmt.Errorf("read %s for %q: %w", kind, projectName, err)
 	}
 	changes, err := decodeStringArray(encoded)
 	if err != nil {
-		return nil, fmt.Errorf("decode accepted project history: %w", err)
+		kind := "pending proposals"
+		if accepted {
+			kind = "accepted project history"
+		}
+		return nil, fmt.Errorf("decode %s: %w", kind, err)
 	}
 	return changes, nil
 }
@@ -78,6 +91,24 @@ func RepositoryBranches(ctx context.Context, manifestPath, endpoint, projectName
 		return nil, fmt.Errorf("decode project branches: %w", err)
 	}
 	return branches, nil
+}
+
+// MergeCheckpointLength returns the source history length included by the
+// latest accepted merge from source into target, or zero when none exists.
+func MergeCheckpointLength(ctx context.Context, manifestPath, endpoint, target, source string, client *http.Client) (uint64, error) {
+	arguments := encodeStringArgumentsMany(target, source)
+	encoded, err := callView(ctx, manifestPath, endpoint, "getMergeCheckpoint(string,string)", arguments, client)
+	if err != nil {
+		return 0, fmt.Errorf("read merge checkpoint: %w", err)
+	}
+	if len(encoded) < 64 {
+		return 0, errors.New("contract returned a truncated merge checkpoint")
+	}
+	start, err := readWord(encoded, 0)
+	if err != nil || start > uint64(len(encoded)-32) {
+		return 0, errors.New("contract returned an invalid merge checkpoint")
+	}
+	return readWord(encoded, int(start)+32)
 }
 
 func callView(ctx context.Context, manifestPath, endpoint, signature string, arguments []byte, client *http.Client) ([]byte, error) {

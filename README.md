@@ -8,10 +8,11 @@ Bonafile is an open-source, blockchain-based alternative to GitHub. It uses IPFS
 
 ## Features
 
-- Git-like local workflow: stage files, commit with a title and description, inspect history, and switch branches.
+- Git-like local workflow: inspect staged and unstaged diffs, stage selected paths, commit with a title and description, restore edits, and switch branches.
 - Store project snapshots and patches on IPFS; keep checkout metadata in each project's `.patches/` directory.
-- Publish commits and propose branch merges for token-weighted community voting. Voting does not spend tokens.
-- Use the React wallet app for on-chain actions, with live updates from the local client.
+- Create and clone projects, create feature branches or forks, publish commits, propose merges, list pending reviews, and cast or withdraw token-weighted votes. Voting does not spend tokens.
+- Inspect project contributors and voting power, distribute allocated tokens, and claim pending tokens.
+- Use the React wallet app or an encrypted local CLI wallet for on-chain actions, with live updates from the local client.
 - Run the web app and client locally, or publish and seed the static app through IPFS.
 
 ## Install and run
@@ -51,18 +52,42 @@ This keeps your project checkouts, `.patches` data, and Kubo repository. Use `./
 Commands that inspect or change files work on the Bonafile checkout in the current directory:
 
 ```sh
-bonafile init MyProject /path/to/project
-cd /path/to/project
+bonafile wallet create              # or: bonafile wallet import
+bonafile create MyProject /path/to/existing/project
+cd /path/to/existing/project
+bonafile branch create feature-branch
+# edit files in the feature branch
 bonafile status
 bonafile stage --all                 # or: bonafile stage src/main.go
 bonafile unstage src/main.go
+bonafile diff                         # unstaged changes
+bonafile diff --staged
+bonafile restore --staged src/main.go
+bonafile restore --discard src/main.go
 bonafile commit -m "Add feature" --description "Details about the change"
 bonafile log
 bonafile branch
-bonafile checkout feature-branch
+bonafile publish
+bonafile checkout main
+bonafile reviews
+bonafile vote --approve <patch-cid>
+bonafile merge -m "Merge feature" feature-branch
+bonafile reviews
+bonafile vote --approve <merge-cid>
+bonafile update
+bonafile distribution show
+bonafile contributors
 ```
 
-Download a project into the current directory with `bonafile clone <project-name>`. Start `bonafile services` first so the local client and IPFS are available. Use the wallet app to create on-chain projects, publish commits, vote, and merge branches.
+Create an on-chain project with `bonafile create <name> [existing-folder]`; the folder defaults to the current directory. `bonafile init <name> <folder>` only creates a local checkout; it does not create an on-chain project. Download a project into the current directory with `bonafile clone <project-name>`. `bonafile restore --staged <path>` unstages changes; `bonafile restore --discard <path>` restores a worktree path to its staged version. Add `--all` to apply the selected operation to every changed path.
+
+Create an encrypted local wallet with `bonafile wallet create`, import a MetaMask private key with `bonafile wallet import`, or list configured accounts with `bonafile wallet accounts`. The private key is encrypted in Bonafile’s per-user config directory and used to sign transactions locally. Bonafile broadcasts only the signed transaction through the RPC; the RPC does not need to unlock or control the account. Use `--from <address>` to select a wallet when you have more than one. `BONAFILE_KEYSTORE_PASSWORD` is available for scripted environments; an interactive terminal password prompt is used by default.
+
+This works with EVM networks supported by the deployed contract. Set `--chain-rpc <url>` (or `BONAFILE_CHAIN_RPC`) for the network’s ordinary JSON-RPC endpoint. The deployment manifest’s chain ID is checked before signing. For the local test chain, pass the wallet address to `./scripts/test-local.sh <address>` to fund it with test ETH.
+
+`bonafile update` syncs the checked-out branch with its latest accepted history while preserving non-conflicting local edits. For conflicts, choose paths with repeatable `--ours <path>`, `--theirs <path>`, or `--delete <path>` flags and run `update` again. `ours` keeps your local version; `theirs` takes the accepted chain version.
+
+`bonafile projects` lists repositories; `bonafile info [project]` summarizes history and contributors. `bonafile distribution show` displays your voting power, available allocation, pending claim, and round close time. Use `bonafile distribution give <address>=<amount>…`, `bonafile distribution claim`, and `bonafile distribution start` to manage voting-token distribution. Amounts are whole tokens, and recipients must already be project contributors.
 
 Run `bonafile --help` for all commands and flags. `--ipfs-api`, `--chain-rpc`, `--projects`, and `--timeout` are global flags and must come before the command. For another deployment, set `BONAFILE_CONTRACT_DEPLOYMENT` to its deployment JSON file; set `BONAFILE_CHAIN_RPC` for a custom Ethereum RPC endpoint.
 
