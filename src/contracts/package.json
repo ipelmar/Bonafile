@@ -1,10 +1,11 @@
 {
   "name": "bonafile-contracts",
+  "type": "module",
   "devDependencies": {
-    "@nomicfoundation/hardhat-toolbox": "^7.0.0",
+    "@nomicfoundation/hardhat-toolbox-mocha-ethers": "^4.0.0",
     "@openzeppelin/hardhat-upgrades": "^4.1.0",
-    "hardhat": "^2.22.3",
-    "solc": "0.9.0"
+    "hardhat": "^3.25.0",
+    "solc": "0.8.39"
   },
   "dependencies": {
     "@openzeppelin/contracts": "^5.6.1",
