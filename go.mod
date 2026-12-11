@@ -1,13 +1,13 @@
 module github.com/ipelmar/bonafile
 
-go 1.25.7
+go 1.26.0
 
 require (
 	github.com/ethereum/go-ethereum v1.17.4
-	github.com/fsnotify/fsnotify v1.9.0
+	github.com/fsnotify/fsnotify v1.10.1
 	github.com/gorilla/websocket v1.5.3
-	golang.org/x/crypto v0.48.0
-	golang.org/x/sys v0.44.0
+	golang.org/x/crypto v0.60.0
+	golang.org/x/sys v0.51.0
 )
 
 require (

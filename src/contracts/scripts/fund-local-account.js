@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
-const http = require('node:http');
+import http from 'node:http';
 
 const address = process.argv[2];
 const amount = process.argv[3] || '10';

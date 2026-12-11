@@ -1,4 +1,4 @@
-const fs = require('node:fs');
+import fs from 'node:fs';
 
 const { address, chainId, abi } = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
 if (!/^0x[0-9a-fA-F]{40}$/.test(address) || ![11155111, 31337].includes(chainId) || !Array.isArray(abi)) {
