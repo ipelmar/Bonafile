@@ -14,7 +14,7 @@
 }
 
 @font-face {
-    font-family: "Kemco";
+    font-family: 'Pixelify Sans', sans-serif;
     src: url('./fonts/Kemco.ttf')
 }
 
@@ -25,7 +25,7 @@
 }
 
 .fontKemco {
-    font-family: "Kemco", sans-serif;
+    font-family: 'Pixelify Sans', sans-serif;
 }
 
 .centerLandingPage {

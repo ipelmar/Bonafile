@@ -6,6 +6,8 @@ import { useWallet } from '../utils/WalletContext';
 import PixelIcon from '../components/PixelIcon';
 import AddressAvatar from '../components/AddressAvatar';
 import { formatAddress } from '../utils/formatAddress';
+import { pixelMotion } from '../components/PixelUI';
+import HelpButton from '../components/HelpButton';
 
 function ProjectShelf({ title, icon, projects, emptyMessage, offset, onPage, onOpen }) {
   const visible = projects.slice(offset, offset + 4);
@@ -26,7 +28,7 @@ function ProjectShelf({ title, icon, projects, emptyMessage, offset, onPage, onO
           {visible.map(project => (
             <motion.button type='button' className='home-project-card' key={project.name}
               onClick={() => onOpen(project.name)}
-              whileHover={{ y: -2 }} whileTap={{ scale: 0.985 }}>
+              whileHover={{ y: -2 }} whileTap={{ scale: 0.97 }} transition={pixelMotion}>
               <span className='home-project-mark'><PixelIcon name='folder' size={20} /></span>
               <span className='home-project-name' title={project.name}>{project.name}</span>
               <span className='home-project-stat'><PixelIcon name='team' size={16} />{project.participants}</span>
@@ -82,10 +84,13 @@ function Home() {
       <main className='home-shell'>
         <header className='home-topbar'>
           <div className='home-brand'><PixelIcon name='sparkle' size={27} /><span>Bonafile</span><small>COMMUNITY CODE</small></div>
-          <button type='button' className='home-account' onClick={() => navigate(`/${account}`)}>
-            <AddressAvatar address={account} size={38} />
-            <span><small>Connected wallet</small><strong>{formatAddress(account, 6, 4)}</strong></span>
-          </button>
+          <div className='home-topbar-actions'>
+            <HelpButton />
+            <button type='button' className='home-account' onClick={() => navigate(`/${account}`)}>
+              <AddressAvatar address={account} size={38} />
+              <span><small>Connected wallet</small><strong>{formatAddress(account, 6, 4)}</strong></span>
+            </button>
+          </div>
         </header>
 
         <section className='home-welcome'>

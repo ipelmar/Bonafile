@@ -24,7 +24,6 @@ function ChangeList({ title, changes, action, busy, onApply, staged }) {
   return (
     <section className='worktree-list'>
       <h3 className='panel-subheading'><PixelIcon name={staged ? 'commit' : 'folder'} size={18} /> {title} <small>({changes.length})</small></h3>
-      {changes.length === 0 && <p>No {title.toLowerCase()} changes</p>}
       {changes.length > 0 && (
         <>
           <ul>
@@ -140,7 +139,7 @@ export default function WorktreePanel({ name, contract, onPublish, onUpdate }) {
       </div>
       {error && <p role='alert' className='worktree-unstaged'>{error}</p>}
       {!worktree && !error && <p role='status'>Checking local changes…</p>}
-      {worktree && !worktree.tracked && <p>Download this project to stage and commit local changes.</p>}
+      {worktree && !worktree.tracked && <p className='worktree-compact-status'>Not checked out locally.</p>}
       {status && (
         <>
           <div className='worktree-columns'>
@@ -174,7 +173,7 @@ export default function WorktreePanel({ name, contract, onPublish, onUpdate }) {
           <section className='worktree-list'>
             <h3 className='panel-subheading'><PixelIcon name='commit' size={18} /> Local commits <small>({status.commits.length})</small></h3>
             {reviewWorkflow && !canPropose && (
-              <p>Only the maintainer of a feature branch can request commit review. Main changes through a reviewed merge.</p>
+              <small className='worktree-permission-note'>Maintainer only</small>
             )}
             <ul>
               {status.commits.map((commit, index) => (

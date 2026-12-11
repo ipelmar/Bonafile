@@ -7,6 +7,7 @@ import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import "../css/spinnerGreen.css";
 import PixelIcon from '../components/PixelIcon';
+import HelpButton from '../components/HelpButton';
 
 function isUnauthorized(error) {
     return [error, error?.error, error?.error?.error, error?.data?.originalError].some(
@@ -139,6 +140,7 @@ const CreateNewProject = () => {
                 <PixelIcon name='previous' size={18} /> Home
             </button>
             <div><PixelIcon name='project' size={23} /><span><strong>New project</strong><small>Set up a shared repository</small></span></div>
+            <HelpButton />
         </header>
         {getStep()}
         <WalletBalance />

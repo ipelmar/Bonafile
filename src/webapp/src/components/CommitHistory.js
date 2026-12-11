@@ -54,7 +54,10 @@ export default function CommitHistory({ name, contract, refreshKey = 0 }) {
 
   return (
     <PixelPanel className='commit-history'>
-      <h2><PixelIcon name='commit' size={23} /> Commit history <small>({commits.length})</small></h2>
+      <div className='worktree-heading'>
+        <h2><PixelIcon name='commit' size={23} /> Commit history</h2>
+        <small className='commit-history-count'>{commits.length}</small>
+      </div>
       {error && <p role='alert' className='worktree-unstaged'>{error}</p>}
       {loading && <p role='status'>Loading commit history…</p>}
       {!loading && !error && commits.length === 0 && <p>No commits yet.</p>}

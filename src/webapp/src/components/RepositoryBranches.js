@@ -137,12 +137,11 @@ export default function RepositoryBranches({ contract, projectName }) {
   return (
     <PixelPanel className='repository-branches'>
       <div className='branch-dashboard-heading'>
-        <div><PixelIcon name='branch' size={25} /><div><h2>Branches</h2><small>Switch, branch, fork, or merge</small></div></div>
+          <div><PixelIcon name='branch' size={25} /><div><h2>Branches</h2></div></div>
         <span className='branch-current-label'>On <strong>{currentBranchLabel}</strong></span>
       </div>
       <div className='branch-checkout-row'>
-        <label htmlFor='repository-branch'>Switch to</label>
-        <select id='repository-branch' value={selectedBranch} onChange={event => setSelectedBranch(event.target.value)}>
+        <select id='repository-branch' aria-label='Choose branch' value={selectedBranch} onChange={event => setSelectedBranch(event.target.value)}>
           <option value={origin.repository}>main</option>
           {branches.map(name => (
             <option key={name} value={name}>{name.slice(origin.repository.length + 1)}</option>
@@ -163,7 +162,6 @@ export default function RepositoryBranches({ contract, projectName }) {
         <div className='branch-action-grid'>
           <form className='branch-action-card' onSubmit={event => create(event, false)}>
             <h3><PixelIcon name='branch' /> New branch</h3>
-            <p>Start a feature branch from this history.</p>
             <div className='branch-action-controls'>
               <input aria-label='New branch name' placeholder='e.g. feature-search' value={branchName}
                 onChange={event => setBranchName(event.target.value)} maxLength={60} />
@@ -172,7 +170,6 @@ export default function RepositoryBranches({ contract, projectName }) {
           </form>
           <form className='branch-action-card' onSubmit={event => create(event, true)}>
             <h3><PixelIcon name='fork' /> Fork repository</h3>
-            <p>Create an independent project from this snapshot.</p>
             <div className='branch-action-controls'>
               <input aria-label='Fork repository name' placeholder='New repository name' value={forkName}
                 onChange={event => setForkName(event.target.value)} maxLength={60} />
@@ -182,7 +179,6 @@ export default function RepositoryBranches({ contract, projectName }) {
           {mergeSources.length > 0 && (
             <form className='branch-action-card branch-merge-card' onSubmit={proposeMerge}>
               <h3><PixelIcon name='merge' /> Request a merge</h3>
-              <p>Send the branch changes to community review.</p>
               <div className='branch-action-controls'>
                 <select aria-label='Merge direction' value={mergeDirection} onChange={event => setMergeDirection(event.target.value)}>
                   <option value='incoming'>Merge into this branch</option>

@@ -18,7 +18,9 @@ import useTokenDistribution from '../hooks/useTokenDistribution';
 import "../css/spinnerWhite.css";
 import AddressAvatar from '../components/AddressAvatar';
 import useLiveUpdates from '../hooks/useLiveUpdates';
+import HelpButton from '../components/HelpButton';
 import PixelIcon from '../components/PixelIcon';
+import { pixelMotion } from '../components/PixelUI';
 
 
 function ProjectDevelopment() {
@@ -266,33 +268,33 @@ function ProjectDevelopment() {
           <div className='onSide'>
           <div className='lineShort'>
             <div className='projectHeaderLineProposals'>
-                <motion.div whileTap={{y: 6}} whileHover={{y: 3}}  transition={{ type: "spring", duration: 0.6 }} onClick={() => {navigate('/')}} className='BackgroundHome projectHeader HomeButtonDiv'>
+                <motion.button type='button' whileTap={{scale: 0.97}} whileHover={{y: -2}} transition={pixelMotion} onClick={() => {navigate('/')}} className='BackgroundHome projectHeader HomeButtonDiv'>
                     <img className="HomeButton" src={HomeSvg} alt="" />
-                </motion.div>
+                </motion.button>
 
-                <motion.div whileTap={{y: 6}} whileHover={{y: 3}}  transition={{ type: "spring", duration: 0.6 }} onClick={() => {navigate(`/project/${encodeURIComponent(projectName)}`)}} className='projectHeader HomeButtonDiv'>
+                <motion.button type='button' whileTap={{scale: 0.97}} whileHover={{y: -2}} transition={pixelMotion} onClick={() => {navigate(`/project/${encodeURIComponent(projectName)}`)}} className='projectHeader HomeButtonDiv'>
                     <img className="HomeButton" src={LeftArrowSvg} alt="" />
-                </motion.div>
+                </motion.button>
 
-                <div className='development-context'>
-                  <PixelIcon name='sparkle' size={24} />
+                <div className='projectHeader development-context'>
                   <span><strong>Development</strong><small>{projectName}</small></span>
                 </div>
 
                 {projectState.state !== 353 ?
                 <>
-                <motion.div onClick={openModalUpdate} whileTap={{y: 6}} whileHover={{y: 3}}   transition={{ type: "spring", duration: 0.6 }} className='projectHeader toTheEnd changesButton'>
+                <motion.button type='button' onClick={openModalUpdate} whileTap={{scale: 0.97}} whileHover={{y: -2}} transition={pixelMotion} className='projectHeader toTheEnd changesButton'>
                     <h1><PixelIcon name='folder' size={19} /> Update</h1>
-                </motion.div>
+                </motion.button>
 
-                {!reviewWorkflow && <motion.div onClick={() => {openModal()}} whileTap={{y: 6}} whileHover={{y: 3}}   transition={{ type: "spring", duration: 0.6 }} className='projectHeader toTheEnd changesButton'>
+                {!reviewWorkflow && <motion.button type='button' onClick={openModal} whileTap={{scale: 0.97}} whileHover={{y: -2}} transition={pixelMotion} className='projectHeader toTheEnd changesButton'>
                     <h1><PixelIcon name='commit' size={19} /> Saved patches</h1>
-                </motion.div>}
+                </motion.button>}
                 </>
                 :
-                <motion.div className='projectHeader toTheEnd changesButton'>
+                <div className='projectHeader toTheEnd changesButton'>
                   <h1>not downloaded</h1>
-                </motion.div>}
+                </div>}
+                <HelpButton className='projectHeader' />
             </div>
 
             <WorktreePanel

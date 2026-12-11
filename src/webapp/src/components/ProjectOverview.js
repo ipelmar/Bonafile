@@ -4,50 +4,63 @@ import AddressAvatar from './AddressAvatar';
 import PixelIcon from './PixelIcon';
 import { formatAddress } from '../utils/formatAddress';
 
+function TeamMember({ member, role, featured = false, onOpen }) {
+  return (
+    <button type='button' className={`project-person ${featured ? 'project-person-featured' : ''}`} onClick={() => onOpen(member.address)}>
+      <AddressAvatar address={member.address} size={featured ? 42 : 30} />
+      <span className='project-person-copy'>
+        <strong>{formatAddress(member.address, 6, 4)}</strong>
+        <small>{role}</small>
+      </span>
+      {member.balance !== undefined && <span className='project-person-votes'>{member.balance} VP</span>}
+    </button>
+  );
+}
+
 export default function ProjectOverview({ name, description, changes = [], participants = [], maintainer }) {
   const navigate = useNavigate();
   const [repository, branch = 'main'] = name.split('@', 2);
-  const people = [...participants].sort((left, right) => {
-    if (left.address.toLowerCase() === maintainer?.toLowerCase()) return -1;
-    if (right.address.toLowerCase() === maintainer?.toLowerCase()) return 1;
-    return 0;
-  });
+  const maintainerAddress = maintainer || participants[0]?.address || '';
+  const maintainerMember = participants.find(person => person.address.toLowerCase() === maintainerAddress.toLowerCase())
+    || (maintainerAddress ? { address: maintainerAddress } : null);
+  const contributors = participants.filter(person => person.address.toLowerCase() !== maintainerAddress.toLowerCase());
+  const openProfile = address => navigate(`/${address}`);
 
   return (
     <section className='project-overview' aria-label='Project overview'>
       <article className='project-about-card'>
-        <div className='project-card-kicker'><PixelIcon name='project' /> Repository</div>
+        <header className='project-about-heading'>
+          <div className='project-card-kicker'><PixelIcon name='project' size={19} /> Repository</div>
+        </header>
         <h2 title={repository}>{repository}</h2>
-        <p className='project-description'>{description || 'No project description yet. Add a short introduction to the project README to show it here.'}</p>
+        <p className='project-description'>{description || 'No description.'}</p>
         <div className='project-stats'>
           <span><PixelIcon name='branch' /><strong>{branch}</strong><small>branch</small></span>
           <span><PixelIcon name='commit' /><strong>{changes.length}</strong><small>{changes.length === 1 ? 'revision' : 'revisions'}</small></span>
-          <span><PixelIcon name='team' /><strong>{participants.length}</strong><small>{participants.length === 1 ? 'contributor' : 'contributors'}</small></span>
+          <span><PixelIcon name='team' /><strong>{participants.length}</strong><small>{participants.length === 1 ? 'member' : 'members'}</small></span>
         </div>
       </article>
 
       <article className='project-people-card'>
-        <div className='project-card-kicker'><PixelIcon name='team' /> Project team</div>
-        <p className='project-team-caption'>Maintainers and contributors</p>
-        {people.length ? (
-          <ul className='project-people-list'>
-            {people.map(({ address, balance }) => {
-              const isMaintainer = address.toLowerCase() === maintainer?.toLowerCase();
-              return (
-                <li key={address}>
-                  <button type='button' className='project-person' onClick={() => navigate(`/${address}`)}>
-                    <AddressAvatar address={address} size={34} />
-                    <span className='project-person-name'>{formatAddress(address, 6, 4)}</span>
-                    <span className={isMaintainer ? 'project-person-role is-maintainer' : 'project-person-role'}>
-                      {isMaintainer ? 'Maintainer' : 'Contributor'}
-                    </span>
-                    {balance !== undefined && <small className='project-person-votes'>{balance} VP</small>}
-                  </button>
+        <header className='project-team-heading'>
+          <div className='project-card-kicker'><PixelIcon name='team' size={19} /> Project team</div>
+          <span className='project-team-count'>{participants.length}</span>
+        </header>
+        {maintainerMember ? (
+          <TeamMember member={maintainerMember} role='Maintainer' featured onOpen={openProfile} />
+        ) : <p className='project-team-empty'>Maintainer details are unavailable.</p>}
+        {contributors.length > 0 && (
+          <details className='project-contributors-disclosure'>
+            <summary><span>Contributors</span><span>{contributors.length}</span></summary>
+            <ul className='project-contributors-list'>
+              {contributors.map(member => (
+                <li key={member.address}>
+                  <TeamMember member={member} role='Contributor' onOpen={openProfile} />
                 </li>
-              );
-            })}
-          </ul>
-        ) : <p className='project-team-empty'>Contributor details are unavailable.</p>}
+              ))}
+            </ul>
+          </details>
+        )}
       </article>
     </section>
   );

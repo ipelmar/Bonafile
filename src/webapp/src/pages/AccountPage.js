@@ -8,6 +8,8 @@ import { motion } from 'framer-motion';
 import {ReactComponent as HomeSvg} from '../assets/home.svg';
 import AddressAvatar from '../components/AddressAvatar';
 import PixelIcon from '../components/PixelIcon';
+import { pixelMotion } from '../components/PixelUI';
+import HelpButton from '../components/HelpButton';
 
 const AccountPage = () => {
     const [projects, setProjects] = useState([]);
@@ -73,9 +75,12 @@ const AccountPage = () => {
                         </div>
                     </div>
 
-                    <motion.button type='button' aria-label='Back to projects' whileTap={{y: 2}} whileHover={{y: 1}} exit={{scale: .98 }} transition={{ type: "spring", duration: 0.25 }} onClick={() => {navigate('/')}} className='projectHeaderAccount'>
-                        <HomeSvg width={23} height={23}/><span>Back to projects</span>
-                    </motion.button>
+                    <div className='account-nav-actions'>
+                        <motion.button type='button' aria-label='Back to projects' whileTap={{scale: 0.97}} whileHover={{y: -2}} transition={pixelMotion} onClick={() => {navigate('/')}} className='projectHeaderAccount'>
+                            <HomeSvg width={23} height={23}/><span>Back to projects</span>
+                        </motion.button>
+                        <HelpButton />
+                    </div>
                 </div>
 
                 <div className='accountRecentActivityBox'>

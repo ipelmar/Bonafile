@@ -4,20 +4,17 @@ import { useParams } from 'react-router-dom'
 import { useWallet } from '../utils/WalletContext';
 import { motion } from 'framer-motion';
 import HomeSvg from '../assets/home.svg';
-import LeftArrowSvg from '../assets/leftArrow.svg';
-import CompleteSvg from '../assets/complete-svgrepo-com.svg';
 import { useNavigate } from 'react-router-dom';
 import CodeEditor from '../components/CodeEditor';
 import ProjectFiles from '../components/ProjectFiles';
 import ProjectOverview from '../components/ProjectOverview';
 import PixelIcon from '../components/PixelIcon';
+import { pixelMotion } from '../components/PixelUI';
 import RepositoryBranches from '../components/RepositoryBranches';
-import ModalDetails from '../components/ModalDetails';
-import {ReactComponent as DownloadSvg} from '../assets/download-svgrepo-com.svg';
+import ProjectHistoryDialog from '../components/ProjectHistoryDialog';
 import "../css/spinner.css"
-import {ReactComponent as Show} from '../assets/show.svg';
-import {ReactComponent as Accept} from '../assets/complete-svgrepo-com.svg';
 import AddressAvatar from '../components/AddressAvatar';
+import HelpButton from '../components/HelpButton';
 
 
 const ipfsGateway = (process.env.REACT_APP_IPFS_GATEWAY || 'https://ipfs.io/ipfs').replace(/\/$/, '');
@@ -50,8 +47,6 @@ const ProjectPage = () => {
     const [fileContent, setFileContent] = useState({content: false, fileName: ""})
     const [isModalOpen, setModalOpen] = useState(false);
     const [loading, setLoading] = useState(true);
-    const [path, setPath] = useState({path: "", openPathInput: false})
-    const [pressedChange, setPressedChange] = useState(-1);
 
 
     const openModal = () => {
@@ -60,20 +55,11 @@ const ProjectPage = () => {
 
     const closeModal = () => {
       setModalOpen(false);
-      if (path.openPathInput === true) {
-        setPath({path: "", openPathInput: false})
-      }
-    };
-
-    const ClosePathInput = () => {
-      if (path.openPathInput === true) {
-      setPath({path: "", openPathInput: false})
-      }
     };
 
     const getChangeProcess = useCallback(async (changeCID) => {
       const changeMaker = await contract.getChangeMaker(projectName, changeCID);
-      const isVoted = await contract.isVoted(changeMaker, changeCID, false, projectName);
+      const isVoted = await contract.isVoted(account, changeCID, false, projectName);
       let votesToRemove = await contract.getChangeVotes(changeCID, false, projectName);
       let totalTokens = await contract.getTotalTokens(projectName);
       votesToRemove = votesToRemove.toNumber();
@@ -81,7 +67,7 @@ const ProjectPage = () => {
 
       const votesToRemovePercentage = parseFloat(100*(votesToRemove/totalTokens)).toString()
       return {cid: changeCID, changeMaker: changeMaker, votesToRemove: votesToRemovePercentage, voted: isVoted}
-    }, [contract, projectName]);
+    }, [account, contract, projectName]);
 
 
     const getProjectDetails = useCallback(async () => {
@@ -165,15 +151,14 @@ const ProjectPage = () => {
 
   }, [changeProposalOrGoBack, contract, getChangeProcess, projectName, value]);
 
-  const downloadProject = async () => {
-    if (changeProposalOrGoBack) return;
-    try {
-      await localAPI('download_project', { "changes": project.changes.map(change => change.cid), "file_name": project.projectName, "path": path.path });
-      await getProjectDetails();
-
-    } catch (error) {
-        console.error('Error uploading file:', error);
-    }
+  const downloadProject = async folderPath => {
+    if (changeProposalOrGoBack) throw new Error('Download the project from its main page.');
+    await localAPI('download_project', {
+      changes: project.changes.map(change => change.cid),
+      file_name: project.projectName,
+      path: folderPath,
+    });
+    await getProjectDetails();
   }
 
   const getFileContent = async(file_name) => {
@@ -221,17 +206,7 @@ const ProjectPage = () => {
     navigate(`/project/${encodeURIComponent(projectName)}/goBack/${index}`);
   }
 
-  function getFormatAddress(address, startLength = 10, endLength = 4) {
-    if (!address) return '';
-
-    const start = address.substring(0, startLength);
-    const end = address.substring(address.length - endLength);
-
-    return `${start}...${end}`;
-  }
-
-  const voteToChangeRemoval = async () => {
-    const change = project.changes[pressedChange];
+  const voteToChangeRemoval = async change => {
     if (!change.voted) {
       const transaction = await contract.voteForChangeProposal(change.cid, false, projectName);
       await transaction.wait()
@@ -239,122 +214,72 @@ const ProjectPage = () => {
       const transaction = await contract.removeVote(change.cid, false, projectName);
       await transaction.wait()
     }
+    await getProjectDetails();
   }
 
-  const acceptChangeRemoval = async () => {
-    const change = project.changes[pressedChange];
+  const acceptChangeRemoval = async change => {
     const transaction = await contract.acceptRemoval(change.cid, projectName);
     await transaction.wait();
+    let localError;
     try {
       await localAPI('accept_remove', { name: projectName, patch: change.cid });
-
     } catch (error) {
-      console.error('Error:', error);
+      localError = error;
     }
-    setPressedChange(-1);
     await getProjectDetails();
+    if (localError) throw new Error(`Accepted on-chain, but the local checkout could not update: ${localError.message}`);
   }
 
     return (
     <div className='background project-background'>
-        <ModalDetails isOpen={isModalOpen} closeModal={closeModal} closeInput={ClosePathInput}>
-        <div className='modalFlex'>
-          <div className=''>
-            <h1>Changes</h1>
-            <div className='modalFlex gap width10'>
-            {project.changes.map((change, index) => (
-              (pressedChange !== index ?
-              <div onClick={() => setPressedChange(index)} className='FileLine' key={index}>
-                <label className='CIDtext FileText'>{change.cid.slice(0, 37)}</label>
-              </div>
-              :
-              <div onClick={() => {setPressedChange(-1)}} className='FileLinePressed'>
-                {change.votesToRemove < 50 ?
-                <span className='spanClickedAddr'>{getFormatAddress(change.cid, 5, 3)}</span> :
-                <span className='spanClickedAddr'>{getFormatAddress(change.cid, 2, 2)}</span>}
-                <div className='centerClickedButtons'>
-                  {!reviewWorkflow && <>
-                  <span className='buttonFileLineChangeProposalVoted FileText'>{change.votesToRemove.slice(0, 4)}%</span>
-                  <span className='FileTextVL'>|</span>
-                  <span onClick={(e) => {e.stopPropagation(); voteToChangeRemoval()}} className='FileTextVL FileTextVLVoteToRemove'>{change.voted ? "Remove Vote" : "Vote For Removal"}</span>
-                  <span className='FileTextVL'>|</span>
-                  </>}
-                  <Show onClick={() => goBack(index)} width={40} height={40} className='FileText buttonFileLineChangeProposal'/>
-                  <span className='FileTextVL'>|</span>
-                  {!reviewWorkflow && change.votesToRemove > 50 &&
-                  <><Accept onClick={(e) => {e.stopPropagation(); acceptChangeRemoval()}} width={40} height={40} className='FileText buttonFileLineChangeProposal'/>
-                  <span className='FileTextVL'>|</span></>}
-                  <div className='center'>
-                    <button type='button' className='address-avatar-button' onClick={() => navigate("/"+change.changeMaker)} aria-label={`View contributor ${change.changeMaker}`}>
-                      <AddressAvatar address={change.changeMaker} size={40} />
-                    </button>
-                  </div>
-                </div>
-              </div>)
-            ))}
-            </div>
-          </div>
-
-          <div className='boxesDownload'>
-            <motion.div initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} exit={{scale: .91 }} transition={{ type: "spring", duration: 0.6 }} onClick={() => {!path.openPathInput ? closeModal() : downloadProject()}} className='projectHeader HomeButtonDiv'>
-            <img className="HomeButton" src={!(path.path.length > 3) ? LeftArrowSvg : CompleteSvg} alt="" />
-            </motion.div>
-
-            {!path.openPathInput ?
-            <motion.div onClick={() => setPath({...path, openPathInput: !path.openPathInput})} initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} exit={{scale: .91 }} transition={{ type: "spring", duration: 0.6 }} className='projectHeader cursorPointer'>
-              <DownloadSvg height={77} width={77} style={{  "fill": "#dedede" }}/>
-            </motion.div> :
-
-            <motion.div onClick={e => {e.stopPropagation()}} initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} exit={{scale: .91 }} transition={{ type: "spring", duration: 0.6 }} className='projectHeader'>
-            <input onChange={(e) => {setPath({...path, path: e.target.value})}} type="text" placeholder='Project Path' className="DownloadInput" />
-            </motion.div>}
-
-          </div>
-        </div>
-        </ModalDetails>
+        <ProjectHistoryDialog
+          open={isModalOpen}
+          onClose={closeModal}
+          changes={project.changes}
+          reviewWorkflow={reviewWorkflow}
+          onPreview={goBack}
+          onVoteRemoval={voteToChangeRemoval}
+          onAcceptRemoval={acceptChangeRemoval}
+          onOpenAuthor={address => navigate(`/${address}`)}
+          onDownload={changeProposalOrGoBack ? null : downloadProject}
+        />
 
         <div className='lineProjectPage project-workspace'>
         <div className='onSideProjectPage'>
         <div className='projectHeaderLineProposals'>
-          <motion.div whileTap={{y: 6}} whileHover={{y: 3}} exit={{scale: .91 }} transition={{ type: "spring", duration: 0.6 }} onClick={() => {navigate('/')}} className='projectHeader HomeButtonDiv'>
+          <motion.button type='button' whileTap={{scale: 0.97}} whileHover={{y: -2}} transition={pixelMotion} onClick={() => {navigate('/')}} className='projectHeader HomeButtonDiv'>
               <img className="HomeButton" src={HomeSvg} alt="" />
-          </motion.div>
+          </motion.button>
 
-          <motion.div whileHover={{y: 3}} exit={{scale: .91 }} transition={{ type: "spring", duration: 0.6 }} className='projectHeader'>
+          <div className='projectHeader'>
             {project.projectName !== "" && <h1 className='CIDtextHeader'>{project.projectName}</h1>}
             {project.projectName === "" && <h1>Loading project</h1>}
-          </motion.div>
+          </div>
 
-          <motion.div whileHover={{y: 3}} exit={{scale: .91 }} transition={{ type: "spring", duration: 0.6 }} className='projectHeader toTheEnd'>
+          <div className='projectHeader toTheEnd'>
             {project.state === -1 && <h1>Loading…</h1>}
             {project.projectName !== "" && <h1 className='nowrap'>{getState()}</h1>}
 
-          </motion.div>
+          </div>
 
-          <motion.div onClick={() => {openModal()}} whileTap={{y: 6}} whileHover={{y: 3}} transition={{ type: "spring", duration: 0.6 }} className='projectHeader changesButton'>
+          <motion.button type='button' onClick={openModal} whileTap={{scale: 0.97}} whileHover={{y: -2}} transition={pixelMotion} className='projectHeader changesButton'>
             <h1><PixelIcon name='commit' size={18} /> History</h1>
-          </motion.div>
+          </motion.button>
 
-          <motion.div onClick={() => navigate(`/project/${encodeURIComponent(projectName)}/development`)} whileTap={{y: 6}} whileHover={{y: 3}} transition={{ type: "spring", duration: 0.6 }} className='projectHeader toTheEnd changesButton'>
+          <motion.button type='button' onClick={() => navigate(`/project/${encodeURIComponent(projectName)}/development`)} whileTap={{scale: 0.97}} whileHover={{y: -2}} transition={pixelMotion} className='projectHeader toTheEnd changesButton'>
             <h1><PixelIcon name='branch' size={18} /> Development</h1>
-          </motion.div>
+          </motion.button>
 
-          <motion.div onClick={() => navigate(`/${account}`)} whileTap={{y: 6}} whileHover={{y: 3}} transition={{ type: "spring", duration: 0.6 }} className='projectHeader accountButton toTheEnd'>
+          <motion.button type='button' aria-label='Open wallet profile' onClick={() => navigate(`/${account}`)} whileTap={{scale: 0.97}} whileHover={{y: -2}} transition={pixelMotion} className='projectHeader accountButton toTheEnd'>
             <div className='accountLogo'>
               <AddressAvatar address={account} size={36} />
             </div>
-          </motion.div>
+          </motion.button>
+          <HelpButton className='projectHeader' />
 
         </div>
 
-        {!changeProposalOrGoBack && <ProjectOverview
-          name={projectName}
-          description={projectTeam.description}
-          participants={projectTeam.participants}
-          maintainer={projectTeam.maintainer}
-          changes={project.changes}
-        />}
-        {!changeProposalOrGoBack && <RepositoryBranches key={projectName} contract={contract} projectName={projectName} />}
+        <div className='project-content-layout'>
         <div className={`${getClassFoldersOrText()} project-file-panel`}>
         {!loading ?
         <>
@@ -379,6 +304,18 @@ const ProjectPage = () => {
         </div>
         }</>
         : <div id="loader"></div>} </div>
+
+        <aside className='project-sidebar'>
+        {!changeProposalOrGoBack && <ProjectOverview
+          name={projectName}
+          description={projectTeam.description}
+          participants={projectTeam.participants}
+          maintainer={projectTeam.maintainer}
+          changes={project.changes}
+        />}
+        {!changeProposalOrGoBack && <RepositoryBranches key={projectName} contract={contract} projectName={projectName} />}
+        </aside>
+        </div>
         </div>
         </div>
 

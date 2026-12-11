@@ -16,11 +16,10 @@ function ReviewList({ title, reviews, canReview, busy, onVote, onPreview }) {
           return (
             <PixelPanel as='li' className='review-card' key={review.cid}>
               <strong>{review.title || review.cid}</strong>
-              {review.source && <p>From {review.source}</p>}
+              {review.source && <small className='review-source'>{review.source}</small>}
               {review.description && <p className='worktree-description'>{review.description}</p>}
-              <p>{review.approvals.toString()} of {review.required.toString()} voting power required</p>
+              <small className='review-vote-count'>{review.approvals.toString()} / {review.required.toString()} VP</small>
               {review.stale && <p role='status'>Target history changed. This request needs a new review.</p>}
-              {!review.stale && <p>Any branch token holder can approve. A majority accepts automatically.</p>}
               <div className='worktree-actions'>
                 {!review.stale && <PixelButton type='button' onClick={() => onPreview(review.cid)}>Preview changes</PixelButton>}
                 {eligible && (
@@ -133,7 +132,6 @@ export default function ReviewQueues({ name, contract, account, refreshKey, onAc
       )}
       {canReview && (
         <form className='worktree-actions' onSubmit={shareToken}>
-          <p className='worktree-voting-help'>Your full branch balance counts as vote weight. Voting does not consume tokens.</p>
           <input aria-label='Reviewer wallet address' placeholder='Reviewer wallet address'
             value={recipient} onChange={event => setRecipient(event.target.value)} />
           <PixelButton type='submit' disabled={busy || !ethers.utils.isAddress(recipient.trim())}>
