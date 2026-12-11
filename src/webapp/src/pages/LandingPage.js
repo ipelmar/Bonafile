@@ -3,6 +3,7 @@ import '../css/LandingPage.css';
 import { useWallet } from '../utils/WalletContext';
 import PageLearn from './PageLearn';
 import { Link } from 'react-scroll';
+import PixelIcon from '../components/PixelIcon';
 
 
 const LandingPage = () => {
@@ -25,19 +26,17 @@ const LandingPage = () => {
     <div className='backgroundStars landingPageBackground noise centerLandingPage'>
         <div className='divHeaderLandingPage center'>
             <div className='landingPageDiv'>
-              <span className='fontKemco headerLandingPage'>Angarium</span>
-              <span className='fontKemco spanLandingPage'>A web3 version control protocol</span>
+              <span className='fontKemco headerLandingPage'>Bonafile</span>
+              <span className='fontKemco spanLandingPage'>Peer-to-peer project history</span>
             </div>
 
             <div className='flexButtonLandingPage'>
-              <div className='connectWalletLandingPage borderPixelLandingPage fontKemco'>
-                  <span onClick={connect}>connect wallet</span>
-              </div>
+              <button type='button' className='connectWalletLandingPage borderPixelLandingPage fontKemco' onClick={connect}>
+                  <PixelIcon name='project' size={20} /> Connect wallet
+              </button>
 
-              <Link to="pageTwo" smooth={true} duration={500}>
-              <div className='connectWalletLandingPage borderPixelLandingPage fontKemco'>
-                  <span>Learn More</span>
-              </div>
+              <Link to="pageTwo" smooth={true} duration={500} className='connectWalletLandingPage borderPixelLandingPage fontKemco'>
+                  Learn more <PixelIcon name='next' size={18} />
               </Link>
             </div>
             {error && <p role="alert">{error}</p>}

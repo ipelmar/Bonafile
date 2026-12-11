@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { localAPI } from '../utils/localAPI';
 import { historyHash } from '../utils/historyHash';
+import PixelIcon from './PixelIcon';
 
 const validName = name => /^[a-z0-9_ .-]{1,60}$/i.test(name) && !name.startsWith('.');
 
@@ -129,51 +130,70 @@ export default function RepositoryBranches({ contract, projectName }) {
   const { origin, branches } = repository;
   const mergeSources = [...new Set([origin.repository, ...branches, origin.source])]
     .filter(name => name && name !== projectName);
+  const currentBranchLabel = projectName === origin.repository
+    ? 'main'
+    : projectName.slice(origin.repository.length + 1);
 
   return (
     <PixelPanel className='repository-branches'>
-      <div className='worktree-actions'>
-        <label htmlFor='repository-branch'>Branch</label>
-        <select id='repository-branch' value={selectedBranch} onChange={event => setSelectedBranch(event.target.value)}>
+      <div className='branch-dashboard-heading'>
+          <div><PixelIcon name='branch' size={25} /><div><h2>Branches</h2></div></div>
+        <span className='branch-current-label'>On <strong>{currentBranchLabel}</strong></span>
+      </div>
+      <div className='branch-checkout-row'>
+        <select id='repository-branch' aria-label='Choose branch' value={selectedBranch} onChange={event => setSelectedBranch(event.target.value)}>
           <option value={origin.repository}>main</option>
           {branches.map(name => (
             <option key={name} value={name}>{name.slice(origin.repository.length + 1)}</option>
           ))}
         </select>
-        <PixelButton type='button' disabled={busy || selectedBranch === projectName} onClick={checkoutSelectedBranch}>
-          Checkout branch files
+        <PixelButton primary type='button' disabled={busy || selectedBranch === projectName} onClick={checkoutSelectedBranch}>
+          Checkout
         </PixelButton>
         {origin.source && (
-          <PixelButton type='button' onClick={() => open(origin.source)}>
-            {origin.isFork ? 'Forked from' : 'Branched from'} {origin.source}
-          </PixelButton>
+          <button type='button' className='branch-source-link' onClick={() => open(origin.source)}>
+            <PixelIcon name={origin.isFork ? 'fork' : 'branch'} size={16} />
+            {origin.isFork ? 'Forked from' : 'Based on'} {origin.source}
+          </button>
         )}
       </div>
-      <div className='worktree-actions'>
-        <form className='worktree-actions' onSubmit={event => create(event, false)}>
-          <input aria-label='New branch name' placeholder='New branch name' value={branchName}
-            onChange={event => setBranchName(event.target.value)} maxLength={60} />
-          <PixelButton type='submit' disabled={busy || !branchName.trim()}>Create branch</PixelButton>
-        </form>
-        <form className='worktree-actions' onSubmit={event => create(event, true)}>
-          <input aria-label='Fork repository name' placeholder='Fork repository name' value={forkName}
-            onChange={event => setForkName(event.target.value)} maxLength={60} />
-          <PixelButton type='submit' disabled={busy || !forkName.trim()}>Fork repository</PixelButton>
-        </form>
-      </div>
-      {mergeSources.length > 0 && (
-        <form className='worktree-actions' onSubmit={proposeMerge}>
-          <select aria-label='Merge direction' value={mergeDirection} onChange={event => setMergeDirection(event.target.value)}>
-            <option value='incoming'>Merge into this branch</option>
-            <option value='outgoing'>Merge this branch into another</option>
-          </select>
-          <select aria-label='Other branch' value={mergeSource} onChange={event => setMergeSource(event.target.value)}>
-            <option value=''>Choose the other branch</option>
-            {mergeSources.map(name => <option key={name} value={name}>{name}</option>)}
-          </select>
-          <PixelButton primary type='submit' disabled={busy || !mergeSource}>Request merge review</PixelButton>
-        </form>
-      )}
+      <details className='branch-actions-disclosure'>
+        <summary><PixelIcon name='sparkle' size={18} /> Branch actions</summary>
+        <div className='branch-action-grid'>
+          <form className='branch-action-card' onSubmit={event => create(event, false)}>
+            <h3><PixelIcon name='branch' /> New branch</h3>
+            <div className='branch-action-controls'>
+              <input aria-label='New branch name' placeholder='e.g. feature-search' value={branchName}
+                onChange={event => setBranchName(event.target.value)} maxLength={60} />
+              <PixelButton type='submit' disabled={busy || !branchName.trim()}>Create</PixelButton>
+            </div>
+          </form>
+          <form className='branch-action-card' onSubmit={event => create(event, true)}>
+            <h3><PixelIcon name='fork' /> Fork repository</h3>
+            <div className='branch-action-controls'>
+              <input aria-label='Fork repository name' placeholder='New repository name' value={forkName}
+                onChange={event => setForkName(event.target.value)} maxLength={60} />
+              <PixelButton type='submit' disabled={busy || !forkName.trim()}>Fork</PixelButton>
+            </div>
+          </form>
+          {mergeSources.length > 0 && (
+            <form className='branch-action-card branch-merge-card' onSubmit={proposeMerge}>
+              <h3><PixelIcon name='merge' /> Request a merge</h3>
+              <div className='branch-action-controls'>
+                <select aria-label='Merge direction' value={mergeDirection} onChange={event => setMergeDirection(event.target.value)}>
+                  <option value='incoming'>Merge into this branch</option>
+                  <option value='outgoing'>Merge this branch into another</option>
+                </select>
+                <select aria-label='Other branch' value={mergeSource} onChange={event => setMergeSource(event.target.value)}>
+                  <option value=''>Choose a branch</option>
+                  {mergeSources.map(name => <option key={name} value={name}>{name}</option>)}
+                </select>
+                <PixelButton primary type='submit' disabled={busy || !mergeSource}>Request review</PixelButton>
+              </div>
+            </form>
+          )}
+        </div>
+      </details>
       {error && <p role='alert' className='worktree-unstaged'>{error}</p>}
     </PixelPanel>
   );

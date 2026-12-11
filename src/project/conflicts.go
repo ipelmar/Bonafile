@@ -16,21 +16,29 @@ type Conflicts struct {
 	Files   map[string][]string `json:"files"`
 }
 
+type FolderResolution struct {
+	Name   string `json:"foldername"`
+	Action int    `json:"action"`
+}
+
+type FileResolution struct {
+	Name   string `json:"filename"`
+	Action int    `json:"action"`
+}
+
 type Resolution struct {
-	Folders []struct {
-		Name   string `json:"foldername"`
-		Action int    `json:"action"`
-	} `json:"folders"`
-	Files map[string][]struct {
-		Name   string `json:"filename"`
-		Action int    `json:"action"`
-	} `json:"files"`
+	Folders []FolderResolution          `json:"folders"`
+	Files   map[string][]FileResolution `json:"files"`
 }
 
 const (
-	useIncoming = 1
-	deletePath  = 2
-	keepLocal   = 3
+	ResolutionUseIncoming = 1
+	ResolutionDelete      = 2
+	ResolutionKeepLocal   = 3
+
+	useIncoming = ResolutionUseIncoming
+	deletePath  = ResolutionDelete
+	keepLocal   = ResolutionKeepLocal
 )
 
 func (s *Service) Conflicts(ctx context.Context, name string, changes []string) (int, Conflicts, error) {
