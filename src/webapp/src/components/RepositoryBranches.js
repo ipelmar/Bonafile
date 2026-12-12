@@ -1,3 +1,4 @@
+import { isPrivateProject, privateLabel, rememberPrivateLabel } from '../utils/privateProjects';
 import { PixelPanel, PixelButton } from './PixelUI';
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -29,7 +30,13 @@ export default function RepositoryBranches({ contract, projectName }) {
       ? contract.getOrigin(projectName).catch(() => ({ repository: projectName, source: '', sourceHead: '', isFork: false }))
       : Promise.resolve({ repository: projectName, source: '', sourceHead: '', isFork: false });
     Promise.all([originRequest, contract.getBranches(projectName).catch(() => [])])
-      .then(([origin, branches]) => {
+      .then(async ([origin, branches]) => {
+        await Promise.all([origin.repository, origin.source, ...branches].filter(isPrivateProject).map(async name => {
+          try {
+            const { label } = await localAPI('private_label', { name });
+            rememberPrivateLabel(name, label);
+          } catch (_) { /* An unavailable label retains its private placeholder. */ }
+        }));
         if (active) setRepository({ origin, branches });
       })
       .catch(error => {
@@ -52,13 +59,16 @@ export default function RepositoryBranches({ contract, projectName }) {
     setBusy(true);
     setError('');
     try {
+      const label = isPrivateProject(projectName)
+        ? (await localAPI('create_private_label', { name, repository: fork })).name
+        : name;
       const transaction = fork
-        ? await contract.forkProject(projectName, name)
-        : await contract.createBranch(projectName, name);
+        ? await contract.forkProject(projectName, label)
+        : await contract.createBranch(projectName, label);
       await transaction.wait();
       setBranchName('');
       setForkName('');
-      const createdName = fork ? name : `${repository.origin.repository}@${name}`;
+      const createdName = fork ? label : `${repository.origin.repository}@${label}`;
       if (!fork) {
         const changes = await contract.getChangesOrProposals(createdName, true);
         await localAPI('checkout_branch', { current_name: projectName, name: createdName, changes });
@@ -135,7 +145,7 @@ export default function RepositoryBranches({ contract, projectName }) {
     .filter(name => name && name !== projectName);
   const currentBranchLabel = projectName === origin.repository
     ? 'main'
-    : projectName.slice(origin.repository.length + 1);
+    : isPrivateProject(projectName) ? privateLabel(projectName) : projectName.slice(origin.repository.length + 1);
 
   return (
     <PixelPanel className='repository-branches'>
@@ -147,7 +157,7 @@ export default function RepositoryBranches({ contract, projectName }) {
         <select id='repository-branch' aria-label='Choose branch' value={selectedBranch} onChange={event => setSelectedBranch(event.target.value)}>
           <option value={origin.repository}>main</option>
           {branches.map(name => (
-            <option key={name} value={name}>{name.slice(origin.repository.length + 1)}</option>
+            <option key={name} value={name}>{isPrivateProject(name) ? privateLabel(name) : name.slice(origin.repository.length + 1)}</option>
           ))}
         </select>
         <PixelButton primary type='button' disabled={busy || selectedBranch === projectName} onClick={checkoutSelectedBranch}>
@@ -156,7 +166,7 @@ export default function RepositoryBranches({ contract, projectName }) {
         {origin.source && (
           <button type='button' className='branch-source-link' onClick={() => open(origin.source)}>
             <PixelIcon name={origin.isFork ? 'fork' : 'branch'} size={16} />
-            {origin.isFork ? 'Forked from' : 'Based on'} {origin.source}
+            {origin.isFork ? 'Forked from' : 'Based on'} {privateLabel(origin.source)}
           </button>
         )}
       </div>
@@ -189,7 +199,7 @@ export default function RepositoryBranches({ contract, projectName }) {
                 </select>
                 <select aria-label='Other branch' value={mergeSource} onChange={event => setMergeSource(event.target.value)}>
                   <option value=''>Choose a branch</option>
-                  {mergeSources.map(name => <option key={name} value={name}>{name}</option>)}
+                  {mergeSources.map(name => <option key={name} value={name}>{privateLabel(name)}</option>)}
                 </select>
                 <PixelButton primary type='submit' disabled={busy || !mergeSource}>Request review</PixelButton>
               </div>

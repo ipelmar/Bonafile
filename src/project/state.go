@@ -188,6 +188,11 @@ func (s *Service) SeedCIDs(name string) ([]string, error) {
 		seen[cid] = struct{}{}
 		result = append(result, cid)
 	}
+	if IsPrivate(details.Name) {
+		root, branch, _ := strings.Cut(details.Name, "@")
+		appendCID(strings.TrimPrefix(root, privatePrefix))
+		appendCID(branch)
+	}
 	for _, cid := range details.Changes {
 		appendCID(cid)
 	}

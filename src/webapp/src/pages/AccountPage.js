@@ -1,3 +1,4 @@
+import { isPrivateProject, privateLabel } from '../utils/privateProjects';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useWallet } from '../utils/WalletContext';
@@ -287,7 +288,7 @@ const AccountPage = () => {
                                     <motion.button type='button' onClick={() => navigate(`/project/${encodeURIComponent(project.name)}`)} key={project.name} className='projectBoxAccount'
                                         initial={reduceMotion ? false : { opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.16, delay: reduceMotion ? 0 : Math.min(index * 0.035, 0.2) }}
                                         whileHover={reduceMotion ? undefined : { y: -2, transition: pixelMotion }} whileTap={reduceMotion ? undefined : { y: 0, scale: 0.97, transition: pixelMotion }}>
-                                        <span className='account-project-title'><PixelIcon name='folder' size={17} /><strong title={project.name}>{project.name}</strong></span>
+                                        <span className='account-project-title'><PixelIcon name='folder' size={17} /><strong title={project.name}>{privateLabel(project.name)}{isPrivateProject(project.name) && <> · Private</>}</strong></span>
                                         <span className='account-project-metrics'>
                                             <span><small>VOTING POWER</small><strong>{project.votingPower === null ? '—' : `${project.votingPower.toFixed(2)}%`}</strong></span>
                                             <span><small>COMMITS</small><strong>{project.commits}</strong></span>

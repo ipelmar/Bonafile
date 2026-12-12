@@ -49,7 +49,23 @@ func registerProjects(mux *http.ServeMux, post registerPOST, service *project.Se
 		list, err := service.Projects()
 		return response{"projects": list}, err
 	}, timeout, nil))
+	post("unlock_project", func(r *http.Request, in input) (response, error) {
+		key, label, err := service.UnlockPrivate(r.Context(), in.Name, in.Password)
+		return response{"key": key, "label": label}, err
+	})
+	post("private_label", func(r *http.Request, in input) (response, error) {
+		label, err := service.ReadPrivateLabel(r.Context(), in.Name)
+		return response{"label": label}, err
+	})
+	post("create_private_label", func(r *http.Request, in input) (response, error) {
+		name, err := service.PrivateLabel(r.Context(), in.Name, in.Repository)
+		return response{"name": name}, err
+	})
 	post("upload", func(r *http.Request, in input) (response, error) {
+		if in.Private {
+			name, cid, err := service.CreatePrivate(r.Context(), in.Name, in.Path, in.Password)
+			return response{"name": name, "ipfsCID": cid}, err
+		}
 		cid, err := service.Create(r.Context(), in.Name, in.Path)
 		return response{"ipfsCID": cid}, err
 	})

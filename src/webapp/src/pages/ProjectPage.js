@@ -1,3 +1,4 @@
+import { isPrivateProject, privateHeaders, privateLabel } from '../utils/privateProjects';
 import { localAPI } from '../utils/localAPI';
 import { localAPIBase } from '../utils/apiBase';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -197,7 +198,7 @@ const ProjectPage = () => {
     if (proposalCID || commitCID) throw new Error('Download the project from its main page.');
     const response = await fetch(`${localAPIBase()}/api/download_project_archive`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...privateHeaders(projectName) },
       body: JSON.stringify({ changes: project.repositoryChanges, file_name: project.projectName }),
     });
     if (!response.ok) {
@@ -256,7 +257,7 @@ const ProjectPage = () => {
 
       const query = new URLSearchParams({ file_name });
       project.changes.forEach(change => query.append('change', change.cid));
-      const response = await fetch(`${localAPIBase()}/api/file_preview?${query.toString()}`);
+      const response = await fetch(`${localAPIBase()}/api/file_preview?${query.toString()}`, { headers: privateHeaders(projectName) });
       if (!response.ok) {
         let message = `Could not retrieve this file (HTTP ${response.status}).`;
         try { message = (await response.json()).error || message; } catch (_) { /* Keep the fallback. */ }
@@ -416,7 +417,7 @@ const ProjectPage = () => {
           </motion.button>
 
           <div className='projectHeader'>
-            {project.projectName !== "" && <h1 className='CIDtextHeader'>{project.projectName}</h1>}
+            {project.projectName !== "" && <h1 className='CIDtextHeader'>{privateLabel(project.projectName)}{isPrivateProject(projectName) && <small> · Private</small>}</h1>}
             {project.projectName === "" && <h1>Loading project</h1>}
           </div>
 
@@ -472,7 +473,7 @@ const ProjectPage = () => {
 
         <aside className='project-sidebar'>
         <ProjectOverview
-          name={projectName}
+          name={privateLabel(projectName)}
           description={projectTeam.description}
           participants={projectTeam.participants}
           maintainer={projectTeam.maintainer}

@@ -181,6 +181,16 @@ func runMerge(ctx context.Context, service *project.Service, args []string, rpcE
 	if err != nil {
 		return err
 	}
+	if project.IsPrivate(repository) {
+		source, err = privateBranch(ctx, service, manifest, rpcEndpoint, repository, strings.TrimPrefix(source, repository+"@"), client)
+		if err != nil {
+			return err
+		}
+		target, err = privateBranch(ctx, service, manifest, rpcEndpoint, repository, strings.TrimPrefix(target, repository+"@"), client)
+		if err != nil {
+			return err
+		}
+	}
 	sourceHistory, err := chain.AcceptedChanges(ctx, manifest, rpcEndpoint, source, client)
 	if err != nil {
 		return err

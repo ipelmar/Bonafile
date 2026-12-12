@@ -42,6 +42,12 @@ func runBranch(ctx context.Context, service *project.Service, args []string, rpc
 				return errors.New("commit or restore local changes before creating and switching branches")
 			}
 			branchLabel := strings.TrimSpace(args[1])
+			if project.IsPrivate(currentName) {
+				branchLabel, err = service.PrivateLabel(ctx, branchLabel, false)
+				if err != nil {
+					return err
+				}
+			}
 			branchName := repositoryName(currentName) + "@" + branchLabel
 			tx, err := chain.CreateBranch(ctx, manifest, rpcEndpoint, from, currentName, branchLabel, signer, client)
 			if err != nil {
@@ -64,6 +70,12 @@ func runBranch(ctx context.Context, service *project.Service, args []string, rpc
 				return errors.New("usage: bonafile branch fork <project-name>")
 			}
 			forkName := strings.TrimSpace(args[1])
+			if project.IsPrivate(currentName) {
+				forkName, err = service.PrivateLabel(ctx, forkName, true)
+				if err != nil {
+					return err
+				}
+			}
 			tx, err := chain.ForkProject(ctx, manifest, rpcEndpoint, from, currentName, forkName, signer, client)
 			if err != nil {
 				return err
@@ -102,6 +114,11 @@ func runBranch(ctx context.Context, service *project.Service, args []string, rpc
 		label := "main"
 		if name != repository {
 			label = strings.TrimPrefix(name, repository+"@")
+			if project.IsPrivate(name) {
+				if display, err := service.ReadPrivateLabel(ctx, name); err == nil {
+					label = display + " (" + label + ")"
+				}
+			}
 		}
 		marker := style.muted("  ")
 		if name == currentName {

@@ -8,6 +8,7 @@ import './css/App.css';
 import './css/Modal.css';
 import './css/ui-refresh.css';
 import { WalletProvider, useWallet } from './utils/WalletContext';
+import PrivateProjectGate from './components/PrivateProjectGate';
 import ProjectPage from './pages/ProjectPage';
 import ProjectDevelopment from './pages/ProjectDevelopment';
 import AccountPage from './pages/AccountPage';
@@ -71,11 +72,11 @@ function AppRoutes() {
         <Route path="/" element={<Home />}/>
         <Route path="/createNewProject" element={<CreateNewProject />}/>
         <Route path="/help" element={<HelpPage />}/>
-        <Route path="/project/:projectName" element={<ProjectPage />}/>
+        <Route path="/project/:projectName" element={<PrivateProjectGate><ProjectPage /></PrivateProjectGate>}/>
         <Route path="/:accountAddress" element={<AccountPage />}/>
-        <Route path="/project/:projectName/changeProposal/:proposalCID" element={<ProjectPage />}/>
-        <Route path="/project/:projectName/commit/:commitCID" element={<ProjectPage />}/>
-        <Route path="/project/:projectName/development" element={<ProjectDevelopment />}/>
+        <Route path="/project/:projectName/changeProposal/:proposalCID" element={<PrivateProjectGate><ProjectPage /></PrivateProjectGate>}/>
+        <Route path="/project/:projectName/commit/:commitCID" element={<PrivateProjectGate><ProjectPage /></PrivateProjectGate>}/>
+        <Route path="/project/:projectName/development" element={<PrivateProjectGate><ProjectDevelopment /></PrivateProjectGate>}/>
       </Routes>
       </motion.div>
     </AnimatePresence>

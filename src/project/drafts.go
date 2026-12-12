@@ -195,7 +195,7 @@ func (s *Service) Upload(ctx context.Context, name, change string, keepVisible b
 	if !patch.Equal(work, latest) {
 		return "", ErrUnsaved
 	}
-	cid, err := s.store.AddDirectory(ctx, filepath.Join(dir, "changes", change))
+	cid, err := s.publishPatch(ctx, filepath.Join(dir, "changes", change), name, d.Changes)
 	if err != nil {
 		return "", err
 	}

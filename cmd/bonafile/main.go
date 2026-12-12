@@ -143,6 +143,21 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	}
 
 	switch command {
+	case "create", "init", "projects", "info", "contributors", "distribution":
+	case "clone":
+		if len(commandArgs) == 1 {
+			ctx, err = unlockCheckout(ctx, service, commandArgs[0])
+		}
+	default:
+		if name, _, lookupErr := currentProject(); lookupErr == nil {
+			ctx, err = unlockCheckout(ctx, service, name)
+		}
+	}
+	if err != nil {
+		return err
+	}
+
+	switch command {
 	case "create":
 		return runCreate(ctx, service, commandArgs, chainEndpoint, chainAccount, txSigner, httpClient, stdout)
 	case "init":
@@ -324,7 +339,7 @@ func printUsage(out io.Writer) {
 	fmt.Fprintf(out, "%s\n  bonafile [global flags] <command> [arguments]\n\n", style.heading("Usage:"))
 	fmt.Fprintf(out, "%s\n", style.heading("Commands:"))
 	fmt.Fprintln(out, `  services                 Manage the local app and per-project IPFS seeding
-  create <name> [folder]   Create a project locally and publish it on-chain
+  create [--private] <name> [folder]   Create a project locally and publish it on-chain
   clone <project-name>     Download a project into the current directory
   init <project> <folder>  Track an existing folder and store its base snapshot
   status                   Show staged, unstaged, and local commits for this checkout
@@ -510,7 +525,12 @@ func runCheckout(ctx context.Context, service *project.Service, args []string, r
 	}
 	branch := args[0]
 	repository := repositoryName(currentName)
-	if branch == "main" {
+	if project.IsPrivate(currentName) {
+		branch, err = privateBranch(ctx, service, manifest, rpcEndpoint, repository, branch, client)
+		if err != nil {
+			return err
+		}
+	} else if branch == "main" {
 		branch = repository
 	} else if !strings.Contains(branch, "@") && branch != repository {
 		branches, err := chain.RepositoryBranches(ctx, manifest, rpcEndpoint, currentName, client)
