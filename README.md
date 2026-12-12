@@ -1,23 +1,28 @@
 # Bonafile
 
-![Bonafile project banner](assets/bonafile-banner.png)
+![Bonafile — decentralized project history](assets/bonafile-banner.png)
 
-[![CI](https://github.com/ipelmar/Bonafile/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/ipelmar/Bonafile/actions/workflows/ci.yml)
+[![CI](https://github.com/ipelmar/Bonafile/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ipelmar/Bonafile/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-Bonafile is an open-source, blockchain-based alternative to GitHub. It uses IPFS for project snapshots and patches, and smart contracts for shared history, branches, merges, and community review. The project is in development; its goal is to make code collaboration more peer-to-peer and resilient to centralized control.
+Bonafile is an open-source, Git-like collaboration tool that keeps shared project history on an EVM blockchain and project files on IPFS. It combines a local command-line client with a browser app for browsing projects and reviewing changes. Bonafile is under active development and is not yet a drop-in replacement for GitHub.
 
 ## Features
 
-- Git-like local workflow: inspect staged and unstaged diffs, stage selected paths, commit with a title and description, restore edits, and switch branches.
-- Store project snapshots and patches on IPFS; keep checkout metadata in each project's `.patches/` directory.
-- Create and clone projects, create feature branches or forks, publish commits, propose merges, list pending reviews, and cast or withdraw token-weighted votes. Voting does not spend tokens.
-- Inspect project contributors and voting power, distribute allocated tokens, and claim pending tokens.
-- Use the React wallet app or an encrypted local CLI wallet for on-chain actions, with live updates from the local client.
-- Run the local web client independently from IPFS seeding, and choose which project histories or the web app this node keeps available.
+- **Git-like local work:** create or clone a project, inspect staged and unstaged changes, stage selected files, commit locally, view history, diff changes, blame lines, and switch branches while updating your working files.
+- **Shared project history:** publish commits for community review, propose branch merges, and let project token holders vote. Voting power is read from token balances; voting does not spend tokens. A proposal is accepted automatically when it reaches the contract's approval threshold.
+- **Branches and forks:** create feature branches, fork projects, check out accepted branches, and update a local checkout from accepted on-chain history.
+- **Browser app:** connect an EVM wallet to browse projects, files, branches, commit history, diffs, contributors, pending reviews, and voting distribution.
+- **Local IPFS node support:** run the local app and choose which project histories and published web app this node pins and provides to peers.
+- **Local wallet option:** create or import an encrypted CLI wallet; transactions are signed locally and sent as signed data through an EVM JSON-RPC endpoint.
 
-## Install and run
+More detail, including current limitations and the complete CLI reference, is in the [technical guide](docs/README.md).
 
-Supported setup: Linux with Bash, Go 1.26+, Node.js and npm, `curl`, `tar`, and `sha512sum` (or `shasum`). The installer builds the Go CLI and React app, downloads and verifies Kubo v0.43.2 into `~/.local/share/bonafile/kubo`, then configures its local repo to announce pinned content only. Set `KUBO_VERSION` to choose another Kubo release. Run `./scripts/configure-ipfs.sh` again after changing `IPFS_PATH`.
+## Quick install
+
+The installer builds Bonafile from source and installs the CLI, web app, and managed Kubo node. Supported installer platforms are Linux and macOS on x86-64 or ARM64.
+
+Requirements: Go 1.26+, Node.js 22.12+ with npm, Bash, `curl`, `tar`, and `sha512sum` or `shasum`.
 
 ```sh
 git clone https://github.com/ipelmar/Bonafile.git
@@ -27,101 +32,34 @@ export PATH="$HOME/.local/bin:$PATH"
 bonafile services
 ```
 
-In the services menu, use **↑/↓** and **Enter** to manage the local Bonafile app, seed the web app, or seed individual local project histories. Seeding starts Kubo when needed, and your project selections persist between runs. Bonafile configures its managed Kubo node to announce recursively pinned content only. Turning an item off removes its local pin but keeps its blocks in the local store; it does not delete the project from IPFS. Existing provider records can remain visible until they expire, and peers already connected to this node may still request cached blocks. Starting the Bonafile app builds the web client and serves it locally at [http://127.0.0.1:8000](http://127.0.0.1:8000); this does not automatically seed the web app. Press **q** to leave the menu while selected services keep running. Add the `PATH` line to your shell profile to use `bonafile` in new terminals.
+The services menu starts the local Bonafile app and manages seeding for the web app and individual project histories. The local app is served at [http://127.0.0.1:8000](http://127.0.0.1:8000). To make the `bonafile` command available in future terminals, add the `PATH` line to your shell profile.
 
-### Local blockchain for development
+To use an existing EVM deployment, configure its RPC and deployment manifest as described in the [network and wallet guide](docs/README.md#network-and-wallet-configuration).
 
-In a second terminal, start a local Hardhat blockchain and deploy the contracts:
+## Developer quick start
+
+Install the same prerequisites above, then build and start a local development chain:
 
 ```sh
 ./scripts/test-local.sh [wallet-address]
+./scripts/install.sh
+export PATH="$HOME/.local/bin:$PATH"
+bonafile services
 ```
 
-The optional address receives 1,000 test ETH. The chain runs on `http://127.0.0.1:8545` with chain ID `31337`. Add that network to your wallet to use the local deployment. Run the installer after starting the chain so the web app is built with its deployment details. The chain remains running in the background; `./scripts/start.sh` is an alias for this script.
+The optional address receives 1,000 test ETH on the local chain (chain ID `31337`, RPC `http://127.0.0.1:8545`). The second install builds the app with the new local contract deployment. Start the web app's Vite development server separately with `npm --prefix src/webapp start`.
 
-To stop Bonafile services and the local test chain and remove the installed CLI and web app, run:
-
-```sh
-./scripts/cleanup.sh
-```
-
-This keeps your project checkouts, `.patches` data, and Kubo repository. Use `./scripts/cleanup.sh --processes-only` to stop processes while keeping the installation.
-
-## CLI
-
-Commands that inspect or change files work on the Bonafile checkout in the current directory:
-
-```sh
-bonafile wallet create              # or: bonafile wallet import
-bonafile create MyProject /path/to/existing/project
-cd /path/to/existing/project
-bonafile branch create feature-branch
-# edit files in the feature branch
-bonafile status
-bonafile stage --all                 # or: bonafile stage src/main.go
-bonafile unstage src/main.go
-bonafile diff                         # unstaged changes
-bonafile diff --staged
-bonafile restore --staged src/main.go
-bonafile restore --discard src/main.go
-bonafile commit -m "Add feature" --description "Details about the change"
-bonafile log
-bonafile branch
-bonafile publish
-bonafile checkout main
-bonafile reviews
-bonafile vote --approve <patch-cid>
-bonafile merge -m "Merge feature" feature-branch
-bonafile reviews
-bonafile vote --approve <merge-cid>
-bonafile update
-bonafile distribution show
-bonafile contributors
-```
-
-Create an on-chain project with `bonafile create <name> [existing-folder]`; the folder defaults to the current directory. `bonafile init <name> <folder>` only creates a local checkout; it does not create an on-chain project. Download a project into the current directory with `bonafile clone <project-name>`. `bonafile restore --staged <path>` unstages changes; `bonafile restore --discard <path>` restores a worktree path to its staged version. Add `--all` to apply the selected operation to every changed path.
-
-Create an encrypted local wallet with `bonafile wallet create`, import a MetaMask private key with `bonafile wallet import`, or list configured accounts with `bonafile wallet accounts`. The private key is encrypted in Bonafile’s per-user config directory and used to sign transactions locally. Bonafile broadcasts only the signed transaction through the RPC; the RPC does not need to unlock or control the account. Use `--from <address>` to select a wallet when you have more than one. `BONAFILE_KEYSTORE_PASSWORD` is available for scripted environments; an interactive terminal password prompt is used by default.
-
-This works with EVM networks supported by the deployed contract. Set `--chain-rpc <url>` (or `BONAFILE_CHAIN_RPC`) for the network’s ordinary JSON-RPC endpoint. The deployment manifest’s chain ID is checked before signing. For the local test chain, pass the wallet address to `./scripts/test-local.sh <address>` to fund it with test ETH.
-
-`bonafile update` syncs the checked-out branch with its latest accepted history while preserving non-conflicting local edits. For conflicts, choose paths with repeatable `--ours <path>`, `--theirs <path>`, or `--delete <path>` flags and run `update` again. `ours` keeps your local version; `theirs` takes the accepted chain version.
-
-`bonafile projects` lists repositories; `bonafile info [project]` summarizes history and contributors. `bonafile distribution show` displays your voting power, available allocation, pending claim, and round close time. Use `bonafile distribution give <address>=<amount>…`, `bonafile distribution claim`, and `bonafile distribution start` to manage voting-token distribution. Amounts are whole tokens, and recipients must already be project contributors.
-
-Run `bonafile --help` for all commands and flags. `--ipfs-api`, `--chain-rpc`, `--projects`, and `--timeout` are global flags and must come before the command. For another deployment, set `BONAFILE_CONTRACT_DEPLOYMENT` to its deployment JSON file; set `BONAFILE_CHAIN_RPC` for a custom Ethereum RPC endpoint.
-
-## Development
-
-- Go CLI and local API: `cmd/bonafile`, `src/`
-- React app: `src/webapp`
-- Solidity contracts and Hardhat project: `src/contracts`
-- Install, local-chain, and cleanup scripts: `scripts/`
-
-Run the React development server while Bonafile services are running:
-
-```sh
-npm --prefix src/webapp start
-```
-
-Build the CLI and production web app with:
-
-```sh
-go build ./cmd/bonafile
-npm --prefix src/webapp ci
-npm --prefix src/webapp run build
-```
-
-Run the automated checks with:
+Run checks before submitting changes:
 
 ```sh
 go test ./...
 go vet ./...
 npm --prefix src/webapp test
+npm --prefix src/webapp run build
 npm --prefix src/contracts test
 ```
 
-For a Sepolia contract deployment, copy `src/contracts/.env.example` to `src/contracts/.env`, set the RPC URL and deployer key, then run `DEPLOYMENT_ID=dev-001 npm --prefix src/contracts run deploy:sepolia`. Keep `.env` and private keys local.
+See the [developer guide](docs/README.md#development-and-checks) for architecture, local workflows, configuration, contract deployment, and test details.
 
 ## License
 
