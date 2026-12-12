@@ -3,6 +3,7 @@ package ipfs
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -14,6 +15,10 @@ import (
 type Kubo struct {
 	base   url.URL
 	client *http.Client
+}
+
+type Identity struct {
+	ID string `json:"ID"`
 }
 
 func NewKubo(endpoint string, client *http.Client) (*Kubo, error) {
@@ -60,6 +65,23 @@ func (k *Kubo) Ready(ctx context.Context) error {
 	defer resp.Body.Close()
 	_, err = io.Copy(io.Discard, resp.Body)
 	return err
+}
+
+// Identity returns this Kubo node's peer identity.
+func (k *Kubo) Identity(ctx context.Context) (Identity, error) {
+	resp, err := k.request(ctx, "id", nil, nil, "")
+	if err != nil {
+		return Identity{}, err
+	}
+	defer resp.Body.Close()
+	var identity Identity
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&identity); err != nil {
+		return Identity{}, err
+	}
+	if identity.ID == "" {
+		return Identity{}, errors.New("Kubo returned an empty peer identity")
+	}
+	return identity, nil
 }
 
 // Shutdown requests that a local Kubo daemon stop.

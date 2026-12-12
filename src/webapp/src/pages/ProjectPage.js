@@ -1,23 +1,26 @@
 import { localAPI } from '../utils/localAPI';
-import React, { useCallback, useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom'
+import { localAPIBase } from '../utils/apiBase';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useLocation, useParams } from 'react-router-dom'
 import { useWallet } from '../utils/WalletContext';
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import HomeSvg from '../assets/home.svg';
 import { useNavigate } from 'react-router-dom';
 import CodeEditor from '../components/CodeEditor';
 import ProjectFiles from '../components/ProjectFiles';
 import ProjectOverview from '../components/ProjectOverview';
+import LocalVersionPanel from '../components/LocalVersionPanel';
 import PixelIcon from '../components/PixelIcon';
 import { pixelMotion } from '../components/PixelUI';
 import RepositoryBranches from '../components/RepositoryBranches';
 import ProjectHistoryDialog from '../components/ProjectHistoryDialog';
-import "../css/spinner.css"
+import PixelDialog from '../components/PixelDialog';
 import AddressAvatar from '../components/AddressAvatar';
 import HelpButton from '../components/HelpButton';
+import IPFSLoadingState from '../components/IPFSLoadingState';
+import { formatAddress } from '../utils/formatAddress';
+import { DOWNLOAD_URL_REVOKE_DELAY_MS } from '../utils/constants';
 
-
-const ipfsGateway = (process.env.REACT_APP_IPFS_GATEWAY || 'https://ipfs.io/ipfs').replace(/\/$/, '');
 
 function readmeDescription(markdown) {
   if (typeof markdown !== 'string') return '';
@@ -38,15 +41,25 @@ function readmeDescription(markdown) {
 }
 
 const ProjectPage = () => {
+  const reduceMotion = useReducedMotion();
     const { contract, account } = useWallet();
     const reviewWorkflow = typeof contract?.getReview === 'function';
     const navigate = useNavigate()
-    const [project, setProject] = useState({changes: [], projectName: "", state: -1, files: [], directories: [], path: ''});
+    const [project, setProject] = useState({changes: [], repositoryHistory: [], repositoryChanges: [], repositoryHead: '', localStatus: null, projectName: "", state: -1, files: [], directories: [], path: ''});
     const [projectTeam, setProjectTeam] = useState({ description: '', participants: [], maintainer: '' });
-    const { projectName, changeProposalOrGoBack, value } = useParams();
+    const { projectName, proposalCID, commitCID } = useParams();
+    const location = useLocation();
     const [fileContent, setFileContent] = useState({content: false, fileName: ""})
+    const [fileLoad, setFileLoad] = useState({ loading: false, error: '', name: '' });
+    const [imageLoading, setImageLoading] = useState(false);
+    const [imageError, setImageError] = useState('');
+    const previewObjectURL = useRef('');
+    const [fileBlame, setFileBlame] = useState(null)
+    const [blameLoading, setBlameLoading] = useState(false)
+    const [blameError, setBlameError] = useState('')
     const [isModalOpen, setModalOpen] = useState(false);
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState('');
 
 
     const openModal = () => {
@@ -58,21 +71,33 @@ const ProjectPage = () => {
     };
 
     const getChangeProcess = useCallback(async (changeCID) => {
-      const changeMaker = await contract.getChangeMaker(projectName, changeCID);
-      const isVoted = await contract.isVoted(account, changeCID, false, projectName);
-      let votesToRemove = await contract.getChangeVotes(changeCID, false, projectName);
-      let totalTokens = await contract.getTotalTokens(projectName);
-      votesToRemove = votesToRemove.toNumber();
-      totalTokens = totalTokens.toNumber();
+      const [changeMaker, isVoted, rawVotesToRemove, rawTotalTokens, metadata] = await Promise.all([
+        contract.getChangeMaker(projectName, changeCID),
+        contract.isVoted(account, changeCID, false, projectName),
+        contract.getChangeVotes(changeCID, false, projectName),
+        contract.getTotalTokens(projectName),
+        localAPI('get_patch_info', { patch: changeCID }).catch(() => ({ info: {} })),
+      ]);
+      let votesToRemove = rawVotesToRemove;
+      let totalTokens = rawTotalTokens;
+      votesToRemove = Number(votesToRemove);
+      totalTokens = Number(totalTokens);
 
       const votesToRemovePercentage = parseFloat(100*(votesToRemove/totalTokens)).toString()
-      return {cid: changeCID, changeMaker: changeMaker, votesToRemove: votesToRemovePercentage, voted: isVoted}
+      return { ...metadata.info, cid: changeCID, changeMaker, votesToRemove: votesToRemovePercentage, voted: isVoted }
     }, [account, contract, projectName]);
 
 
     const getProjectDetails = useCallback(async () => {
       setLoading(true)
+      setLoadError('')
       const accepted = await contract.getChangesOrProposals(projectName, true);
+      let visibleAccepted = accepted;
+      if (commitCID) {
+        const selectedIndex = accepted.indexOf(commitCID);
+        if (selectedIndex < 0) throw new Error('This commit is not part of the project’s accepted history.');
+        visibleAccepted = accepted.slice(0, selectedIndex + 1);
+      }
       let participants = [];
       let maintainer = '';
       try {
@@ -94,18 +119,28 @@ const ProjectPage = () => {
         console.error('Could not load project contributors:', error);
       }
       setProjectTeam(previous => ({ ...previous, participants, maintainer }));
-      let changes = accepted;
-      if (changeProposalOrGoBack === 'changeProposal') {
-        changes = [...accepted, value];
-      } else if (changeProposalOrGoBack === 'goBack') {
-        changes = accepted.slice(0, Number(value) + 1);
+      const acceptedObjects = await Promise.all(accepted.map(getChangeProcess));
+      const visibleAcceptedObjects = commitCID
+        ? acceptedObjects.slice(0, visibleAccepted.length)
+        : acceptedObjects;
+      let changes = visibleAccepted;
+      let objectsList = visibleAcceptedObjects;
+      if (proposalCID) {
+        changes = [...accepted, proposalCID];
+        objectsList = [...acceptedObjects, await getChangeProcess(proposalCID)];
       }
-      const objectsList = await Promise.all(
-        changes.map(async (changeCID) => {
-            return await getChangeProcess(changeCID);
-        })
-      );
-      let currentProjectState = {state: -1, projectName: projectName, changes: objectsList, files: [], directories: [], path: ''}
+      let currentProjectState = {
+        state: -1,
+        projectName,
+        changes: objectsList,
+        repositoryHistory: visibleAcceptedObjects,
+        repositoryChanges: visibleAccepted,
+        repositoryHead: visibleAccepted.at(-1) || '',
+        localStatus: null,
+        files: [],
+        directories: [],
+        path: '',
+      };
 
       try {
         const data = await localAPI('check-project', { "name": currentProjectState.projectName, "changes": currentProjectState.changes });
@@ -134,76 +169,149 @@ const ProjectPage = () => {
           } else {
             setProjectTeam(previous => ({ ...previous, description: '' }));
           }
-          if (currentProjectState.state !== 353 && !changeProposalOrGoBack) {
-            const { status } = await localAPI('worktree_status', { name: projectName });
-            currentProjectState.unstaged = status?.unstaged || [];
+          if (currentProjectState.state !== 353) {
+            try {
+              const { status } = await localAPI('worktree_status', { name: projectName });
+              currentProjectState.localStatus = status || null;
+              if (!proposalCID && !commitCID) currentProjectState.unstaged = status?.unstaged || [];
+            } catch (error) {
+              console.info('Local checkout version is unavailable:', error);
+            }
           }
 
         } catch (error) {
             console.error('Error uploading file:', error);
+            setLoadError(error.message || 'Could not retrieve project files.');
         }
 
       } catch (error) {
           console.error("Can't get project details", error);
+          setLoadError(error.message || 'Could not retrieve project data.');
       }
       setProject(currentProjectState)
       setLoading(false)
 
-  }, [changeProposalOrGoBack, contract, getChangeProcess, projectName, value]);
+  }, [commitCID, contract, getChangeProcess, projectName, proposalCID]);
 
-  const downloadProject = async folderPath => {
-    if (changeProposalOrGoBack) throw new Error('Download the project from its main page.');
-    await localAPI('download_project', {
-      changes: project.changes.map(change => change.cid),
-      file_name: project.projectName,
-      path: folderPath,
+  const downloadProject = async () => {
+    if (proposalCID || commitCID) throw new Error('Download the project from its main page.');
+    const response = await fetch(`${localAPIBase()}/api/download_project_archive`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ changes: project.repositoryChanges, file_name: project.projectName }),
     });
-    await getProjectDetails();
+    if (!response.ok) {
+      const result = await response.json().catch(() => ({}));
+      throw new Error(result.error || 'Could not prepare the project archive.');
+    }
+    const archive = await response.blob();
+    const downloadURL = URL.createObjectURL(archive);
+    const link = document.createElement('a');
+    const safeName = project.projectName.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_') || 'bonafile-project';
+    link.href = downloadURL;
+    link.download = `${safeName}.zip`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(downloadURL), DOWNLOAD_URL_REVOKE_DELAY_MS);
   }
+
+  const loadBlame = async () => {
+    setBlameLoading(true);
+    setBlameError('');
+    try {
+      const data = await localAPI('history_blame', {
+        changes: project.changes.map(change => change.cid), file_name: fileContent.fileName,
+      });
+      const authors = Object.fromEntries(project.changes.map(change => [change.cid, {
+        address: change.changeMaker || '', title: change.title || change.cid,
+      }]));
+      setFileBlame({ lines: data.lines || [], authors });
+    } catch (error) {
+      setBlameError(error.message || 'Could not load line history.');
+    } finally {
+      setBlameLoading(false);
+    }
+  }
+
+  const loadCommitDiff = useCallback(async index => {
+    const data = await localAPI('history_diff', {
+      changes: (project.repositoryHistory || project.changes).map(change => change.cid), index,
+    });
+    return data.files || [];
+  }, [project.repositoryHistory, project.changes]);
 
   const getFileContent = async(file_name) => {
+    setFileLoad({ loading: true, error: '', name: file_name });
+    setFileContent({ content: null, fileName: file_name });
+    setImageLoading(false);
+    setImageError('');
+    if (previewObjectURL.current) {
+      URL.revokeObjectURL(previewObjectURL.current);
+      previewObjectURL.current = '';
+    }
     try {
+      setFileBlame(null);
+      setBlameError('');
 
-      const data = await localAPI('get_file', { "changes": project.changes.map(change => change.cid), "file_name": file_name });
-      if (data["cid"] !== undefined) {
-        setFileContent({content: {cid: data["cid"]}, fileName: file_name})
-      } else {
-        setFileContent({content: data["file"], fileName: file_name})
+      const query = new URLSearchParams({ file_name });
+      project.changes.forEach(change => query.append('change', change.cid));
+      const response = await fetch(`${localAPIBase()}/api/file_preview?${query.toString()}`);
+      if (!response.ok) {
+        let message = `Could not retrieve this file (HTTP ${response.status}).`;
+        try { message = (await response.json()).error || message; } catch (_) { /* Keep the fallback. */ }
+        throw new Error(message);
       }
+      const contentType = (response.headers.get('content-type') || '').split(';')[0].toLowerCase();
+      if (contentType.startsWith('text/') || /^(application\/(json|xml|javascript|x-sh|toml|yaml))$/.test(contentType)) {
+        setFileContent({ content: await response.text(), fileName: file_name });
+      } else {
+        const objectURL = URL.createObjectURL(await response.blob());
+        previewObjectURL.current = objectURL;
+        setFileContent({ content: { url: objectURL, contentType }, fileName: file_name });
+        setImageLoading(contentType.startsWith('image/'));
+      }
+      setFileLoad({ loading: false, error: '', name: file_name });
     } catch (error) {
         console.error('Error uploading file:', error);
+        setFileLoad({ loading: false, error: error.message || 'Could not retrieve this file.', name: file_name });
     }
   }
 
-  const getState = () => {
-    if (project.state === 353) {
-      return "Not Downloaded"
-    } else if (project.state === 354) {
-      return "Latest Version"
-    } else if (project.state === 351) {
-      return "Need Update"
-    }
-  }
+  const shortCID = cid => cid && cid.length > 24 ? `${cid.slice(0, 10)}…${cid.slice(-6)}` : (cid || 'No commits');
 
   useEffect(() => {
-      try {
-          getProjectDetails()
-      } catch (error) {
-          console.error('Error uploading file:', error);
-      }
+      getProjectDetails().catch(error => {
+        console.error('Could not load project:', error);
+        setLoadError(error.message || 'Could not retrieve project data.');
+        setLoading(false);
+      });
   }, [getProjectDetails]);
+
+  useEffect(() => () => {
+    if (previewObjectURL.current) URL.revokeObjectURL(previewObjectURL.current);
+  }, []);
 
 
   const getClassFoldersOrText = () => {
-    if (fileContent.content === false) {
-      return project.files.length > 0 ? "projectListProposals" : 'projectListProposals ListOfPatchesNo'
-    } else {
-      return "projectListProposalsCode"
-    }
+    return project.files.length > 0 ? 'projectListProposals' : 'projectListProposals ListOfPatchesNo';
   }
 
-  const goBack = (index) => {
-    navigate(`/project/${encodeURIComponent(projectName)}/goBack/${index}`);
+  const closeFile = () => {
+    if (previewObjectURL.current) {
+      URL.revokeObjectURL(previewObjectURL.current);
+      previewObjectURL.current = '';
+    }
+    setFileContent({ content: false, fileName: '' });
+    setFileBlame(null);
+    setFileLoad({ loading: false, error: '', name: '' });
+    setImageLoading(false);
+    setImageError('');
+    setBlameError('');
+  };
+
+  const previewCommit = cid => {
+    navigate(`/project/${encodeURIComponent(projectName)}/commit/${encodeURIComponent(cid)}`);
   }
 
   const voteToChangeRemoval = async change => {
@@ -235,14 +343,70 @@ const ProjectPage = () => {
         <ProjectHistoryDialog
           open={isModalOpen}
           onClose={closeModal}
-          changes={project.changes}
+          changes={project.repositoryHistory || project.changes}
           reviewWorkflow={reviewWorkflow}
-          onPreview={goBack}
+          onPreview={previewCommit}
           onVoteRemoval={voteToChangeRemoval}
           onAcceptRemoval={acceptChangeRemoval}
           onOpenAuthor={address => navigate(`/${address}`)}
-          onDownload={changeProposalOrGoBack ? null : downloadProject}
+          onDownload={proposalCID || commitCID ? null : downloadProject}
+          onDiff={loadCommitDiff}
         />
+
+        {fileContent.content !== false && (
+          <PixelDialog title={fileContent.fileName} onClose={closeFile} className='project-file-dialog'
+            headerActions={typeof fileContent.content === 'string' && !fileLoad.loading && !fileLoad.error && (
+                <button type='button' className='pixel-button file-dialog-blame-button' onClick={() => fileBlame ? setFileBlame(null) : loadBlame()} disabled={blameLoading}>
+                  {blameLoading ? 'Loading…' : fileBlame ? 'Code' : 'Blame'}
+                </button>
+              )}>
+            <div className='project-file-dialog-body'>
+              {fileLoad.loading ? <IPFSLoadingState /> : fileLoad.error ? (
+                <IPFSLoadingState error={fileLoad.error} onRetry={() => getFileContent(fileLoad.name)} />
+              ) : blameError ? (
+                <div className='project-file-message' role='alert'>{blameError}</div>
+              ) : fileBlame ? (
+                <div className='file-blame' aria-label={`Line authors for ${fileContent.fileName}`}>
+                  {fileBlame.lines.map(line => {
+                    const credit = fileBlame.authors[line.cid] || { address: '', title: line.cid };
+                    const author = credit.address || 'Unknown author';
+                    return (
+                      <div className='file-blame-line' key={`${line.number}-${line.cid}`}>
+                        <span className='file-blame-number'>{line.number}</span>
+                        <div className='file-blame-origin'>
+                          {author !== 'Unknown author' && <AddressAvatar address={author} size={24} />}
+                          <span className='file-blame-credit'>
+                            <button type='button' className='file-blame-author' title={author} onClick={() => author !== 'Unknown author' && navigate(`/${author}`)}>
+                              {author === 'Unknown author' ? author : formatAddress(author, 6, 4).replace('...', '…')}
+                            </button>
+                            <small className='file-blame-commit' title={`${credit.title} · ${line.cid}`}>{credit.title || line.cid}</small>
+                          </span>
+                        </div>
+                        <pre><code>{line.text || ' '}</code></pre>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : typeof fileContent.content === 'string' ? (
+                <CodeEditor code={fileContent.content} filename={fileContent.fileName} />
+              ) : fileContent.content?.contentType?.startsWith('image/') ? (
+                <div className='project-file-image'>
+                  {imageLoading && <IPFSLoadingState />}
+                  {imageError ? <div className='project-file-message' role='alert'>{imageError}</div> : (
+                    <img src={fileContent.content.url} alt={fileContent.fileName}
+                      onLoad={() => setImageLoading(false)}
+                      onError={() => { setImageLoading(false); setImageError('Could not display this image.'); }} />
+                  )}
+                </div>
+              ) : fileContent.content?.url ? (
+                <div className='project-file-message'>
+                  <p>Preview is unavailable for this file type.</p>
+                  <a href={fileContent.content.url} download={fileContent.fileName}>Download {fileContent.fileName}</a>
+                </div>
+              ) : null}
+            </div>
+          </PixelDialog>
+        )}
 
         <div className='lineProjectPage project-workspace'>
         <div className='onSideProjectPage'>
@@ -256,14 +420,13 @@ const ProjectPage = () => {
             {project.projectName === "" && <h1>Loading project</h1>}
           </div>
 
-          <div className='projectHeader toTheEnd'>
-            {project.state === -1 && <h1>Loading…</h1>}
-            {project.projectName !== "" && <h1 className='nowrap'>{getState()}</h1>}
-
-          </div>
-
-          <motion.button type='button' onClick={openModal} whileTap={{scale: 0.97}} whileHover={{y: -2}} transition={pixelMotion} className='projectHeader changesButton'>
+          <motion.button type='button' onClick={openModal} whileTap={{scale: 0.97}} whileHover={{y: -2}} transition={pixelMotion}
+            className='projectHeader changesButton project-history-head'
+            aria-label={`Open history at ${commitCID ? 'commit' : 'repository HEAD'} ${project.repositoryHead || 'unavailable'}`} title={project.repositoryHead || 'Repository history'}>
             <h1><PixelIcon name='commit' size={18} /> History</h1>
+            <span className='project-head-inline'><small>{commitCID ? 'AT' : 'HEAD'}</small>{project.state === -1
+              ? <span className='project-head-loading' role='status'><span className='project-head-spinner' />Loading HEAD</span>
+              : <code>{shortCID(project.repositoryHead)}</code>}</span>
           </motion.button>
 
           <motion.button type='button' onClick={() => navigate(`/project/${encodeURIComponent(projectName)}/development`)} whileTap={{scale: 0.97}} whileHover={{y: -2}} transition={pixelMotion} className='projectHeader toTheEnd changesButton'>
@@ -279,41 +442,49 @@ const ProjectPage = () => {
 
         </div>
 
+        {location.state?.seedingWarning && (
+          <p role='alert' className='worktree-unstaged'>
+            Project created, but automatic local seeding failed: {location.state.seedingWarning}
+          </p>
+        )}
+
         <div className='project-content-layout'>
         <div className={`${getClassFoldersOrText()} project-file-panel`}>
         {!loading ?
-        <>
-        {fileContent.content === false ? <>
-        <ProjectFiles
-          files={project.files}
-          directories={project.directories}
-          currentPath={project.path}
-          unstaged={project.unstaged}
-          onOpenFolder={path => setProject(current => ({ ...current, path }))}
-          onOpenFile={getFileContent}
-        />
-        </> :
-        <div className='divText'>
-          {typeof fileContent.content !== "object" ?
-            CodeEditor(fileContent.content, "javaScript")
-            : <div className='sizePhotoFromIPFS'><img className='showPhoto' src={`${ipfsGateway}/${fileContent.content.cid}/`} alt=""/></div>
-          }
-          <div className="goBackFromTextButton">
-            <span className='cursor' onClick={() => {setFileContent({content: false, file_name: ""})}}> Go back </span> <span> | {fileContent.fileName} </span>
-          </div>
-        </div>
-        }</>
-        : <div id="loader"></div>} </div>
+        loadError ? <IPFSLoadingState error={loadError} onRetry={() => getProjectDetails().catch(error => {
+          setLoadError(error.message || 'Could not retrieve project data.');
+          setLoading(false);
+        })} /> :
+        <motion.div className='project-files-enter'
+          initial={reduceMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
+          transition={reduceMotion ? { duration: 0 } : { duration: 0.22, ease: 'easeOut' }}>
+          <ProjectFiles
+            files={project.files}
+            directories={project.directories}
+            currentPath={project.path}
+            unstaged={project.unstaged}
+            onOpenFolder={path => setProject(current => ({ ...current, path }))}
+            onOpenFile={getFileContent}
+          />
+        </motion.div>
+
+        : <IPFSLoadingState />} </div>
 
         <aside className='project-sidebar'>
-        {!changeProposalOrGoBack && <ProjectOverview
+        <ProjectOverview
           name={projectName}
           description={projectTeam.description}
           participants={projectTeam.participants}
           maintainer={projectTeam.maintainer}
           changes={project.changes}
-        />}
-        {!changeProposalOrGoBack && <RepositoryBranches key={projectName} contract={contract} projectName={projectName} />}
+        />
+        <RepositoryBranches key={projectName} contract={contract} projectName={projectName} />
+        <LocalVersionPanel
+          loading={loading}
+          tracked={project.state !== -1 && project.state !== 353}
+          repositoryChanges={project.repositoryChanges}
+          status={project.localStatus}
+        />
         </aside>
         </div>
         </div>

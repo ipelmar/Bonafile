@@ -42,16 +42,25 @@ func runServicesMenu(ctx context.Context, operationTimeout time.Duration, contro
 			_ = restore()
 			_, err := fmt.Fprintln(output, "Services menu closed.")
 			return err
-		case 'A', 'B':
-			// There is only one service stack to toggle.
+		case 'A':
+			if selected > 0 {
+				selected--
+			}
+		case 'B':
+			if selected+1 < len(statuses) {
+				selected++
+			}
 		case 'r', 'R':
 			statuses = controller.Status(ctx)
+			if selected >= len(statuses) {
+				selected = len(statuses) - 1
+			}
 		case '\r', '\n':
 			if err := restore(); err != nil {
 				return err
 			}
 			style := styleFor(output)
-			_, _ = fmt.Fprintf(output, "\n%s %s…\n", style.muted("Updating"), style.brand(titleCase(statuses[selected].Name)))
+			_, _ = fmt.Fprintf(output, "\n%s %s…\n", style.muted("Updating"), style.brand(titleCase(statuses[selected].Label)))
 			operationContext, cancel := context.WithTimeout(ctx, operationTimeout)
 			message, actionErr := controller.Toggle(operationContext, statuses[selected].Name, !statuses[selected].Running)
 			cancel()
@@ -61,6 +70,9 @@ func runServicesMenu(ctx context.Context, operationTimeout time.Duration, contro
 				_, _ = fmt.Fprintln(output, style.success(message))
 			}
 			statuses = controller.Status(ctx)
+			if selected >= len(statuses) {
+				selected = len(statuses) - 1
+			}
 			_, _ = fmt.Fprint(output, "\nPress Enter to return to the services list.")
 			_, _ = reader.ReadString('\n')
 			restore, err = enableRawTerminal(input)
@@ -73,7 +85,7 @@ func runServicesMenu(ctx context.Context, operationTimeout time.Duration, contro
 
 func drawServices(output io.Writer, statuses []services.Status, selected int) error {
 	style := styleFor(output)
-	if _, err := fmt.Fprintf(output, "\033[H\033[2J%s\n\n%s\n\n", style.brand("Bonafile Services"), style.muted("Enter start/stop   r refresh   q quit")); err != nil {
+	if _, err := fmt.Fprintf(output, "\033[H\033[2J%s\n\n%s\n\n", style.brand("Bonafile Services"), style.muted("↑/↓ select   Enter seed/start or stop   r refresh   q quit")); err != nil {
 		return err
 	}
 	for index, status := range statuses {
@@ -85,7 +97,11 @@ func drawServices(output io.Writer, statuses []services.Status, selected int) er
 		if index == selected {
 			prefix = "> "
 		}
-		name := strings.ToUpper(status.Name[:1]) + status.Name[1:]
+		label := status.Label
+		if label == "" {
+			label = status.Name
+		}
+		name := strings.ToUpper(label[:1]) + label[1:]
 		if index == selected {
 			name = style.brand(name)
 		} else {

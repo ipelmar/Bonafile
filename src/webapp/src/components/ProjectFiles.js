@@ -7,6 +7,12 @@ function parentPath(path) {
   return entry.slice(0, entry.lastIndexOf('\\') + 1);
 }
 
+function fileType(path) {
+  const name = path.split(/[\\/]/).pop() || path;
+  const dot = name.lastIndexOf('.');
+  return dot > 0 && dot < name.length - 1 ? name.slice(dot + 1).toUpperCase() : 'FILE';
+}
+
 export default function ProjectFiles({ files, directories, currentPath, unstaged = [], onOpenFolder, onOpenFile }) {
   const folders = new Set(directories);
   const entries = files.filter(path => parentPath(path) === currentPath);
@@ -40,10 +46,10 @@ export default function ProjectFiles({ files, directories, currentPath, unstaged
         }
 
         return (
-          <button type='button' onClick={() => onOpenFile(path)} className='project-entry' key={path}>
-            <PixelIcon name='commit' size={22} className='project-entry-icon' />
+          <button type='button' onClick={() => onOpenFile(path)} className='project-entry project-entry-file' key={path}
+            aria-label={`Open ${name}, ${fileType(name)} file`}>
             <span className={`project-entry-name ${dirtyClass}`}>{name}</span>
-            {changed ? <small className='project-entry-status'>Modified</small> : <small className='project-entry-type'>File</small>}
+            {changed ? <small className='project-entry-status'>Modified</small> : <small className='project-entry-type'>{fileType(name)}</small>}
           </button>
         );
       })}

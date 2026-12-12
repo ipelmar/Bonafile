@@ -1,5 +1,5 @@
-import { ethers } from 'ethers';
+import { AbiCoder, keccak256 } from 'ethers';
 
 export function historyHash(changes) {
-  return ethers.utils.keccak256(ethers.utils.defaultAbiCoder.encode(['string[]'], [changes]));
+  return keccak256(AbiCoder.defaultAbiCoder().encode(['string[]'], [changes]));
 }

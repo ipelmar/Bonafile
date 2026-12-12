@@ -1,6 +1,7 @@
 package project
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io/fs"
@@ -11,6 +12,8 @@ import (
 
 	"github.com/ipelmar/bonafile/src/patch"
 )
+
+const patchInfoTimeout = 5 * time.Second
 
 type Files struct {
 	Files       []string
@@ -50,8 +53,33 @@ func (s *Service) File(ctx context.Context, name string, changes []string) (stri
 	return cid, false, err
 }
 
+// FileBytes returns a file's reconstructed bytes for browser previews. It keeps
+// the persisted text/binary patch format intact while allowing the UI to
+// preview text-like files (such as Markdown) that older versions stored as
+// binary objects.
+func (s *Service) FileBytes(ctx context.Context, name string, changes []string) ([]byte, error) {
+	name, err := patch.Relative(name)
+	if err != nil {
+		return nil, err
+	}
+	h := patch.NewHistory(s.store)
+	t, err := h.Load(ctx, changes)
+	if err != nil {
+		return nil, err
+	}
+	file, ok := t.Files[name]
+	if !ok {
+		return nil, fs.ErrNotExist
+	}
+	var content bytes.Buffer
+	if err := h.Write(ctx, name, file, &content); err != nil {
+		return nil, err
+	}
+	return content.Bytes(), nil
+}
+
 func (s *Service) PatchInfo(ctx context.Context, cid string) (PatchInfo, error) {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, patchInfoTimeout)
 	defer cancel()
 	links, err := s.store.Links(ctx, cid, ".")
 	if err != nil {

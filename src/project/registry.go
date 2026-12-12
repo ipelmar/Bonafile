@@ -14,11 +14,15 @@ type checkoutLocation struct {
 	Path string `json:"path"`
 }
 
+var ErrMissingCheckout = errors.New("registered checkout no longer exists")
+
 type missingCheckout struct{ path string }
 
 func (e *missingCheckout) Error() string {
 	return fmt.Sprintf("registered checkout %q no longer exists", e.path)
 }
+
+func (e *missingCheckout) Unwrap() error { return ErrMissingCheckout }
 
 func (s *Service) checkoutState(dir string) (string, error) {
 	location, err := os.ReadFile(filepath.Join(dir, "checkout.json"))

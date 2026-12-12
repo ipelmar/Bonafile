@@ -12,6 +12,8 @@ const shapes = {
   previous: 'M10 1h4v3h-2v2h-2v2H8v2h2v2h2v2h2v3h-4v-2H8v-2H6v-2H4V8h2V6h2V4h2V1z',
   next: 'M10 1h4v3h-2v2h-2v2H8v2h2v2h2v2h2v3h-4v-2H8v-2H6v-2H4V8h2V6h2V4h2V1z',
   clock: 'M5 0h6v2h3v3h2v6h-2v3h-3v2H5v-2H2v-3H0V5h2V2h3V0z M5 3H4v2H2v6h2v2h8v-2h2V5h-2V3H5z',
+  person: 'M5 1h6v2h2v5h-2v2H5V8H3V3h2V1zm1 2v4h4V3H6zm-3 8h10v2h2v3H1v-3h2v-2z',
+  edit: 'M11 1h3v2h1v3h-2v2h-2v2H9v2H7v2H1v-6h2V6h2V4h2V2h2V1h2zm-1 3H9v2H7v2H5v2H3v2h2v-1h2V9h2V7h2V5h1V4h-2z',
 };
 
 export default function PixelIcon({ name = 'project', className = '', size = 22, title }) {

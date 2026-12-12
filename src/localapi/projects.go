@@ -1,13 +1,50 @@
 package localapi
 
 import (
+	"context"
+	"errors"
+	"mime"
 	"net/http"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/ipelmar/bonafile/src/project"
 )
 
-func registerProjects(mux *http.ServeMux, post registerPOST, service *project.Service, timeout time.Duration) {
+func registerProjects(mux *http.ServeMux, post registerPOST, service *project.Service, timeout time.Duration, seedProject SeedProject) {
+	mux.HandleFunc("POST /api/download_project_archive", func(w http.ResponseWriter, r *http.Request) {
+		in, ok := decodeInput(w, r)
+		if !ok {
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), timeout)
+		defer cancel()
+		archive, err := service.Archive(ctx, in.Changes)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, response{"error": err.Error()})
+			return
+		}
+		name := strings.Map(func(char rune) rune {
+			if char == '/' || char == '\\' || char < 0x20 {
+				return '_'
+			}
+			return char
+		}, strings.TrimSpace(in.FileName))
+		if name == "" || name == "." || name == ".." {
+			name = "bonafile-project"
+		}
+		contentDisposition := mime.FormatMediaType("attachment", map[string]string{"filename": name + ".zip"})
+		if contentDisposition == "" {
+			contentDisposition = `attachment; filename="bonafile-project.zip"`
+		}
+		w.Header().Set("Content-Type", "application/zip")
+		w.Header().Set("Content-Disposition", contentDisposition)
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Length", strconv.Itoa(len(archive)))
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(archive)
+	})
 	mux.HandleFunc("GET /api/getLocalProjects", handler(func(_ *http.Request, _ input) (response, error) {
 		list, err := service.Projects()
 		return response{"projects": list}, err
@@ -15,6 +52,12 @@ func registerProjects(mux *http.ServeMux, post registerPOST, service *project.Se
 	post("upload", func(r *http.Request, in input) (response, error) {
 		cid, err := service.Create(r.Context(), in.Name, in.Path)
 		return response{"ipfsCID": cid}, err
+	})
+	post("seed_project", func(r *http.Request, in input) (response, error) {
+		if seedProject == nil {
+			return nil, errors.New("automatic project seeding is unavailable in this server")
+		}
+		return message("success", seedProject(r.Context(), in.Name))
 	})
 	post("download_project", func(r *http.Request, in input) (response, error) {
 		return message(service.Download(r.Context(), in.FileName, in.Path, in.Changes))

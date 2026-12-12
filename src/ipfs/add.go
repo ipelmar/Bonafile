@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 )
 
 // Add streams a file to Kubo and pins it locally. The caller owns source.
@@ -79,7 +80,7 @@ func (k *Kubo) AddWebDirectory(ctx context.Context, directory string) (string, e
 	if _, err := os.Stat(filepath.Join(directory, "index.html")); err != nil {
 		return "", fmt.Errorf("web build %q has no index.html: %w", directory, err)
 	}
-	return k.addWithOptions(ctx, true, func(form *multipart.Writer) error {
+	return k.addWithOptions(ctx, true, false, func(form *multipart.Writer) error {
 		return filepath.WalkDir(directory, func(path string, entry fs.DirEntry, err error) error {
 			if err != nil {
 				return err
@@ -121,10 +122,10 @@ func (k *Kubo) AddWebDirectory(ctx context.Context, directory string) (string, e
 }
 
 func (k *Kubo) add(ctx context.Context, write func(*multipart.Writer) error) (string, error) {
-	return k.addWithOptions(ctx, false, write)
+	return k.addWithOptions(ctx, false, true, write)
 }
 
-func (k *Kubo) addWithOptions(ctx context.Context, wrapWithDirectory bool, write func(*multipart.Writer) error) (string, error) {
+func (k *Kubo) addWithOptions(ctx context.Context, wrapWithDirectory, pin bool, write func(*multipart.Writer) error) (string, error) {
 	reader, writer := io.Pipe()
 	defer reader.Close()
 	form := multipart.NewWriter(writer)
@@ -138,7 +139,7 @@ func (k *Kubo) addWithOptions(ctx context.Context, wrapWithDirectory bool, write
 	}()
 
 	args := url.Values{
-		"pin": {"true"}, "cid-version": {"0"}, "raw-leaves": {"false"},
+		"pin": {strconv.FormatBool(pin)}, "cid-version": {"0"}, "raw-leaves": {"false"},
 		"hash": {"sha2-256"}, "progress": {"false"},
 	}
 	if wrapWithDirectory {

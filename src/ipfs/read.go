@@ -10,6 +10,8 @@ import (
 	"net/url"
 )
 
+const maxDirectoryListingBytes = 32 << 20
+
 // Cat streams the file identified by cid into destination.
 func (k *Kubo) Cat(ctx context.Context, cid string, destination io.Writer) error {
 	if !validCIDToken(cid) {
@@ -57,7 +59,7 @@ func (k *Kubo) Links(ctx context.Context, cid, directory string) (map[string]str
 	var result struct {
 		Objects []struct{ Links []struct{ Name, Hash string } }
 	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 32<<20)).Decode(&result); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxDirectoryListingBytes)).Decode(&result); err != nil {
 		return nil, fmt.Errorf("decode Kubo directory: %w", err)
 	}
 	if len(result.Objects) != 1 {

@@ -2,6 +2,7 @@
 package localapi
 
 import (
+	"context"
 	"io/fs"
 	"net"
 	"net/http"
@@ -13,8 +14,24 @@ import (
 )
 
 type registerPOST func(string, action)
+type SeedProject func(context.Context, string) error
+type GetLocalNodeInfo func(context.Context) (LocalNodeInfo, error)
+
+type LocalNodeInfo struct {
+	NodeID         string   `json:"nodeId"`
+	IPFSOnline     bool     `json:"ipfsOnline"`
+	SeededProjects []string `json:"seededProjects"`
+}
 
 func New(service *project.Service, web fs.FS, timeout time.Duration, configuredOrigins ...string) http.Handler {
+	return NewWithSeeding(service, web, timeout, nil, configuredOrigins...)
+}
+
+func NewWithSeeding(service *project.Service, web fs.FS, timeout time.Duration, seedProject SeedProject, configuredOrigins ...string) http.Handler {
+	return NewWithLocalNodeInfo(service, web, timeout, seedProject, nil, configuredOrigins...)
+}
+
+func NewWithLocalNodeInfo(service *project.Service, web fs.FS, timeout time.Duration, seedProject SeedProject, getLocalNodeInfo GetLocalNodeInfo, configuredOrigins ...string) http.Handler {
 	mux := http.NewServeMux()
 	allowedOrigins := make(map[string]struct{}, len(configuredOrigins))
 	for _, configured := range configuredOrigins {
@@ -28,7 +45,7 @@ func New(service *project.Service, web fs.FS, timeout time.Duration, configuredO
 			"upload": true, "download_project": true, "accept_change": true, "accept_remove": true,
 			"update_project": true, "save_changes": true, "upload_changes": true, "confirm_upload": true,
 			"delete_change": true, "checkout_branch": true, "stage_changes": true, "commit_changes": true,
-			"publish_commit": true, "confirm_commit": true, "reset_local": true,
+			"publish_commit": true, "confirm_commit": true, "reset_local": true, "seed_project": true,
 		}
 		var publish func(input)
 		if mutations[path] {
@@ -46,8 +63,22 @@ func New(service *project.Service, web fs.FS, timeout time.Duration, configuredO
 		mux.HandleFunc("POST /api/"+path, handler(do, timeout, publish))
 	}
 	mux.HandleFunc("GET /api/events", hub.serveHTTP)
-	registerProjects(mux, post, service, timeout)
-	registerBrowse(post, service)
+	mux.HandleFunc("GET /api/getLocalNodeInfo", func(w http.ResponseWriter, r *http.Request) {
+		if getLocalNodeInfo == nil {
+			writeJSON(w, http.StatusOK, response{"nodeId": "", "ipfsOnline": false, "seededProjects": []string{}})
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), timeout)
+		defer cancel()
+		info, err := getLocalNodeInfo(ctx)
+		if err != nil {
+			writeJSON(w, http.StatusServiceUnavailable, response{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, response{"nodeId": info.NodeID, "ipfsOnline": info.IPFSOnline, "seededProjects": info.SeededProjects})
+	})
+	registerProjects(mux, post, service, timeout, seedProject)
+	registerBrowse(mux, post, service)
 	registerDrafts(post, service)
 	registerStaging(post, service)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {

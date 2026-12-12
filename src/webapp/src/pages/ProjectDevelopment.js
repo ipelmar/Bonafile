@@ -5,7 +5,7 @@ import { useParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import LeftArrowSvg from '../assets/leftArrow.svg';
-import {ReactComponent as Show} from '../assets/show.svg';
+import Show from '../assets/show.svg?react';
 import { useWallet } from '../utils/WalletContext';
 import HomeSvg from '../assets/home.svg';
 import ModalChanges from '../components/ModalChanges';
@@ -51,7 +51,7 @@ function ProjectDevelopment() {
         contract.getChangeVotes(cid, true, projectName),
         localAPI('get_patch_info', { patch: cid }).catch(() => ({ info: {} })),
       ]);
-      return { cid, changeMaker, voted, votes: votes.toNumber(), ...metadata.info };
+      return { cid, changeMaker, voted, votes: Number(votes), ...metadata.info };
     }));
     setChangeProposals(proposals);
   }, [contract, projectName, account]);
@@ -294,6 +294,11 @@ function ProjectDevelopment() {
                 <div className='projectHeader toTheEnd changesButton'>
                   <h1>not downloaded</h1>
                 </div>}
+                {account && <motion.button type='button' aria-label='Open wallet profile' title='Profile'
+                  onClick={() => navigate(`/${account}`)} whileTap={{ scale: 0.97 }} whileHover={{ y: -2 }} transition={pixelMotion}
+                  className='projectHeader development-account-button'>
+                  <AddressAvatar address={account} size={32} />
+                </motion.button>}
                 <HelpButton className='projectHeader' />
             </div>
 

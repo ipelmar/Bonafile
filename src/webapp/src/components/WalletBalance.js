@@ -1,6 +1,7 @@
 import { PixelPanel } from './PixelUI';
 import React, { useEffect, useState } from 'react';
 import { useWallet } from '../utils/WalletContext';
+import { formatAddress } from '../utils/formatAddress';
 
 export default function WalletBalance() {
   const { account, readWalletBalance } = useWallet();
@@ -29,7 +30,7 @@ export default function WalletBalance() {
   return (
     <PixelPanel className='wallet-balance' aria-label='Wallet balance'>
       <div>{balance.eth} ETH on chain {balance.chain}</div>
-      <small>{account}</small>
+      <small title={account}>{formatAddress(account, 6, 4)}</small>
       {!balance.contractAvailable && (
         <p role='alert'>The wallet’s RPC cannot see this deployment. Check the network and RPC URL in your wallet.</p>
       )}

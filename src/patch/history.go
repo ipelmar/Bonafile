@@ -96,7 +96,7 @@ func (h *History) Replay(ctx context.Context, base Tree, cids []string) (Tree, e
 	for _, cid := range cids {
 		m, ok := h.manifests[cid]
 		if !ok {
-			raw, err := Read(ctx, h.store, cid, "patch_json.json", 16<<20)
+			raw, err := Read(ctx, h.store, cid, "patch_json.json", maxPatchManifestBytes)
 			if err != nil {
 				return Tree{}, fmt.Errorf("load patch %s: %w", cid, err)
 			}
@@ -216,7 +216,7 @@ func payloadName(hash, name string) string {
 func (h *History) Text(ctx context.Context, file File) (string, error) {
 	content := ""
 	for i, part := range file.parts {
-		data, err := Read(ctx, h.store, part.cid, "changes/"+part.name, 64<<20)
+		data, err := Read(ctx, h.store, part.cid, "changes/"+part.name, maxPatchPayloadBytes)
 		if err != nil {
 			return "", err
 		}
@@ -273,7 +273,7 @@ func (t Tree) Directories() []string {
 // WithDraft applies a saved local manifest for comparisons without publishing it.
 func (t Tree) WithDraft(r io.Reader) (Tree, error) {
 	var m manifest
-	if err := json.NewDecoder(io.LimitReader(r, 16<<20)).Decode(&m); err != nil {
+	if err := json.NewDecoder(io.LimitReader(r, maxPatchManifestBytes)).Decode(&m); err != nil {
 		return Tree{}, err
 	}
 	next := Tree{Folders: maps.Clone(t.Folders), Files: maps.Clone(t.Files)}

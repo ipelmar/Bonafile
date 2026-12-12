@@ -5,7 +5,7 @@ import { getGradientColors } from 'web3-avatar';
 export default function AddressAvatar({ address, size = 36 }) {
   if (!address || !/^0x[\da-f]{40}$/i.test(address)) return null;
 
-  const [base, colorA, colorB, colorC, colorD] = getGradientColors(address);
+  const [base, colorA, colorB, colorC, colorD] = getGradientColors(address.toLowerCase());
   return (
     <span
       className='address-avatar'

@@ -1,7 +1,8 @@
 import React, { useEffect } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
+import { createPortal } from 'react-dom';
 
-export default function PixelDialog({ title, onClose, children, className = '' }) {
+export default function PixelDialog({ title, onClose, children, className = '', headerActions = null, portal = false, closeOnLeft = false, backdropClassName = '' }) {
   const reduceMotion = useReducedMotion();
 
   useEffect(() => {
@@ -12,9 +13,9 @@ export default function PixelDialog({ title, onClose, children, className = '' }
     return () => window.removeEventListener('keydown', closeOnEscape);
   }, [onClose]);
 
-  return (
+  const dialog = (
     <motion.div
-      className='pixel-dialog-backdrop'
+      className={`pixel-dialog-backdrop ${backdropClassName}`.trim()}
       onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}
       initial={reduceMotion ? false : { opacity: 0 }}
       animate={{ opacity: 1 }}
@@ -31,11 +32,15 @@ export default function PixelDialog({ title, onClose, children, className = '' }
         exit={{ opacity: 0, y: 8 }}
       >
         <header className='worktree-heading'>
+          {closeOnLeft && <button type='button' className='pixel-dialog-close' onClick={onClose} aria-label='Close dialog'>×</button>}
           <h2 id='pixel-dialog-title'>{title}</h2>
-          <button type='button' className='pixel-dialog-close' onClick={onClose} aria-label='Close dialog'>×</button>
+          {headerActions}
+          {!closeOnLeft && <button type='button' className='pixel-dialog-close' onClick={onClose} aria-label='Close dialog'>×</button>}
         </header>
         {children}
       </motion.section>
     </motion.div>
   );
+
+  return portal ? createPortal(dialog, document.body) : dialog;
 }

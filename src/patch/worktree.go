@@ -49,11 +49,11 @@ func Scan(ctx context.Context, root *os.Root) (Tree, error) {
 		defer file.Close()
 		hash := sha256.New()
 		if IsText(name) {
-			data, err := io.ReadAll(io.LimitReader(file, (32<<20)+1))
+			data, err := io.ReadAll(io.LimitReader(file, maxTextFileBytes+1))
 			if err != nil {
 				return err
 			}
-			if len(data) > 32<<20 {
+			if len(data) > maxTextFileBytes {
 				return fmt.Errorf("text file %q exceeds 32 MiB", name)
 			}
 			io.WriteString(hash, normalizeText(string(data)))
@@ -194,7 +194,7 @@ func readVerified(name, expected string, out io.Writer, read func(string, io.Wri
 	hash := sha256.New()
 	if IsText(name) {
 		var data bytes.Buffer
-		if err := read(name, &limitedBuffer{Buffer: &data, remaining: 32 << 20}); err != nil {
+		if err := read(name, &limitedBuffer{Buffer: &data, remaining: maxTextFileBytes}); err != nil {
 			return err
 		}
 		io.WriteString(hash, normalizeText(data.String()))

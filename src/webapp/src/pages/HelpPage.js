@@ -30,8 +30,7 @@ const guides = [
   {
     icon: 'team', title: 'Voting power',
     points: [
-      ['Transfer', 'Send a voting-power token to another reviewer.'],
-      ['Distribution', 'Contributors can share voting power with their project team.'],
+      ['Distribution', 'Contributors allocate voting power through project distribution rounds.'],
       ['Claim', 'Claim tokens assigned to you when a distribution is available.'],
     ],
   },

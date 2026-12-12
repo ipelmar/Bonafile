@@ -22,6 +22,27 @@ func IsText(name string) bool {
 	return false
 }
 
+// IsLineText identifies source and documentation paths that can be presented
+// as line diffs. It does not affect the persisted patch encoding selected by
+// IsText, preserving compatibility with existing patch manifests.
+func IsLineText(name string) bool {
+	if IsText(name) {
+		return true
+	}
+	base := strings.ToLower(path.Base(name))
+	if strings.HasPrefix(base, ".env") {
+		return true
+	}
+	switch path.Ext(base) {
+	case ".md", ".mdx", ".rst", ".adoc", ".txt", ".ts", ".tsx", ".jsx", ".mjs", ".cjs",
+		".rs", ".toml", ".sql", ".json5", ".jsonc", ".vue", ".svelte", ".graphql", ".proto",
+		".kt", ".kts", ".cs", ".scala", ".dart", ".ex", ".exs", ".r", ".properties", ".ini":
+		return true
+	default:
+		return false
+	}
+}
+
 func normalizeText(text string) string {
 	return strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n")
 }

@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/ipelmar/bonafile/src/chain"
+	"github.com/ipelmar/bonafile/src/config"
 	"github.com/ipelmar/bonafile/src/daemon"
 	"github.com/ipelmar/bonafile/src/ipfs"
 	"github.com/ipelmar/bonafile/src/localapi"
@@ -49,7 +50,7 @@ func main() {
 func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	endpoint := os.Getenv("BONAFILE_IPFS_API")
 	if endpoint == "" {
-		endpoint = "http://127.0.0.1:5001"
+		endpoint = config.DefaultIPFSAPI
 	}
 	if os.Getenv("BONAFILE_CONTRACT_DEPLOYMENT") == "" {
 		if manifest := findLocalDeploymentManifest(); manifest != "" {
@@ -66,8 +67,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	flags.StringVar(&chainEndpoint, "chain-rpc", chainEndpoint, "Ethereum JSON-RPC URL for project lookup")
 	flags.StringVar(&chainAccount, "from", chainAccount, "wallet address for contract transactions")
 	flags.StringVar(&keystoreDirectory, "keystore", keystoreDirectory, "encrypted local wallet directory")
-	timeout := flags.Duration("timeout", 5*time.Minute, "operation timeout")
-	listen := flags.String("listen", "127.0.0.1:8000", "local web server address")
+	timeout := flags.Duration("timeout", config.DefaultOperationTimeout, "operation timeout")
+	listen := flags.String("listen", config.DefaultLocalHTTPAddress, "local web server address")
 	state := flags.String("projects", projectsDirectory, "local project registry directory")
 	webDirectory, err := defaultWebDirectory()
 	if err != nil {
@@ -105,7 +106,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	}
 	if command == "run-client" {
 		if len(commandArgs) == 0 {
-			return serve(ctx, *listen, *state, *web, splitOrigins(*webOrigins), *timeout, store, stderr)
+			return serve(ctx, endpoint, *listen, *state, *web, splitOrigins(*webOrigins), *timeout, store, stderr)
 		}
 		return errors.New("invalid run-client arguments")
 	}
@@ -113,10 +114,15 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return runIPFS(ctx, commandArgs, *timeout, store, stdout, stderr)
 	}
 	if command == "services" {
+		registry, err := project.New(*state, store)
+		if err != nil {
+			return err
+		}
 		controller, err := services.New(services.Options{
 			Endpoint: endpoint, ListenAddress: *listen, Projects: *state,
-			WebDirectory: *web, WebOrigins: splitOrigins(*webOrigins), Timeout: *timeout,
-		}, store)
+			WebDirectory: *web, WebOrigins: splitOrigins(*webOrigins),
+			ChainManifest: os.Getenv("BONAFILE_CONTRACT_DEPLOYMENT"), ChainEndpoint: chainEndpoint, Timeout: *timeout,
+		}, store, registry)
 		if err != nil {
 			return err
 		}
@@ -166,7 +172,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	case "stage", "unstage":
 		return runStage(ctx, service, command, commandArgs, stdout, stderr)
 	case "diff":
-		return runDiff(ctx, service, commandArgs, stdout, stderr)
+		return runDiff(ctx, service, commandArgs, chainEndpoint, httpClient, stdout, stderr)
+	case "blame":
+		return runBlame(ctx, service, commandArgs, chainEndpoint, httpClient, stdout)
 	case "restore":
 		return runRestore(ctx, service, commandArgs, stdout, stderr)
 	case "update":
@@ -224,7 +232,7 @@ func defaultProjectsDirectory() string {
 			Address string `json:"address"`
 			ChainID int    `json:"chainId"`
 		}
-		if data, err := os.ReadFile(manifest); err == nil && json.Unmarshal(data, &deployment) == nil && deployment.ChainID == 31337 && len(deployment.Address) == 42 {
+		if data, err := os.ReadFile(manifest); err == nil && json.Unmarshal(data, &deployment) == nil && deployment.ChainID == config.LocalChainID && len(deployment.Address) == 42 {
 			stateName := fmt.Sprintf("%d-%s", deployment.ChainID, strings.ToLower(deployment.Address))
 			if root := deploymentRepositoryRoot(manifest); root != "" {
 				return filepath.Join(root, "src", "deployment-state", stateName)
@@ -315,14 +323,16 @@ func printUsage(out io.Writer) {
 	fmt.Fprintf(out, "%s  %s\n\n", style.brand("Bonafile"), style.muted("Decentralized project history backed by IPFS and Ethereum"))
 	fmt.Fprintf(out, "%s\n  bonafile [global flags] <command> [arguments]\n\n", style.heading("Usage:"))
 	fmt.Fprintf(out, "%s\n", style.heading("Commands:"))
-	fmt.Fprintln(out, `  services                 Start or stop Bonafile, its local app, and IPFS support
+	fmt.Fprintln(out, `  services                 Manage the local app and per-project IPFS seeding
   create <name> [folder]   Create a project locally and publish it on-chain
   clone <project-name>     Download a project into the current directory
   init <project> <folder>  Track an existing folder and store its base snapshot
   status                   Show staged, unstaged, and local commits for this checkout
   stage [paths…]           Stage paths in this checkout (use --all to stage everything)
   unstage [paths…]         Remove paths from the index (use --all to unstage everything)
-  diff [--staged] [paths…] Show staged or unstaged file changes
+  diff [--staged] [paths…] Show staged or unstaged unified line diffs
+  diff --commit CID [path] Show an accepted commit's line diff
+  blame <file>             Show line authors for the accepted file history
   restore [--staged]       Discard worktree edits or unstage selected changes
   update                   Bring the current branch up to accepted chain history
   commit                   Create a local commit from staged changes in this checkout
@@ -344,15 +354,15 @@ func printUsage(out io.Writer) {
   ipfs cat <cid>           Write an IPFS object to stdout
   version                  Print the CLI version`)
 	fmt.Fprintf(out, "\n%s\n", style.heading("Global flags (must precede the command):"))
-	fmt.Fprintln(out, `  --ipfs-api URL           Kubo HTTP RPC base URL (default http://127.0.0.1:5001)
+	fmt.Fprintf(out, `  --ipfs-api URL           Kubo HTTP RPC base URL (default %s)
   --chain-rpc URL          Ethereum JSON-RPC URL for reads and transactions
   --from ADDRESS           Wallet address for contract transactions (or BONAFILE_FROM)
   --keystore DIR           Encrypted local wallet directory (or BONAFILE_KEYSTORE)
   --projects DIR           Local project registry (default per-user config directory)
-  --timeout DURATION       Operation timeout (default 5m)
-  --listen ADDRESS         Local web server address (default 127.0.0.1:8000)
+  --timeout DURATION       Operation timeout (default %s)
+  --listen ADDRESS         Local web server address (default %s)
   --web DIR                Web build directory (default src/webapp/build)
-  --web-origins ORIGINS    IPFS site origins allowed to use the local API`)
+  --web-origins ORIGINS    IPFS site origins allowed to use the local API`, config.DefaultIPFSAPI, config.DefaultOperationTimeout, config.DefaultLocalHTTPAddress)
 	fmt.Fprintf(out, "\n%s\n", style.muted("Run 'bonafile <command> --help' for command-specific options."))
 }
 
@@ -688,7 +698,7 @@ func runIPFS(ctx context.Context, args []string, timeout time.Duration, store *i
 	return err
 }
 
-func serve(ctx context.Context, address, dataDir, webDir string, allowedOrigins []string, timeout time.Duration, storage *ipfs.Kubo, log io.Writer) error {
+func serve(ctx context.Context, endpoint, address, dataDir, webDir string, allowedOrigins []string, timeout time.Duration, storage *ipfs.Kubo, log io.Writer) error {
 	host, _, err := net.SplitHostPort(address)
 	if err != nil {
 		return err
@@ -700,6 +710,42 @@ func serve(ctx context.Context, address, dataDir, webDir string, allowedOrigins 
 	if err != nil {
 		return err
 	}
+	seeding, err := services.New(services.Options{
+		Endpoint: endpoint, ListenAddress: address, Projects: dataDir, Timeout: timeout,
+	}, storage, service)
+	if err != nil {
+		return err
+	}
+	seedProject := func(ctx context.Context, name string) error {
+		_, err := seeding.Toggle(ctx, "project:"+name, true)
+		return err
+	}
+	localNodeInfo := func(ctx context.Context) (localapi.LocalNodeInfo, error) {
+		info := localapi.LocalNodeInfo{SeededProjects: []string{}}
+		if identity, err := storage.Identity(ctx); err == nil {
+			info.NodeID = identity.ID
+			info.IPFSOnline = true
+			selected, _ := seeding.SelectedProjects()
+			for _, name := range selected {
+				cids, err := service.SeedCIDs(name)
+				if err != nil || len(cids) == 0 {
+					continue
+				}
+				allPinned := true
+				for _, cid := range cids {
+					pinned, err := storage.IsPinned(ctx, cid)
+					if err != nil || !pinned {
+						allPinned = false
+						break
+					}
+				}
+				if allPinned {
+					info.SeededProjects = append(info.SeededProjects, name)
+				}
+			}
+		}
+		return info, nil
+	}
 	var web fs.FS
 	if webDir != "" {
 		web = os.DirFS(webDir)
@@ -709,7 +755,7 @@ func serve(ctx context.Context, address, dataDir, webDir string, allowedOrigins 
 		return err
 	}
 	server := &http.Server{
-		Handler:           localapi.New(service, web, timeout, allowedOrigins...),
+		Handler:           localapi.NewWithLocalNodeInfo(service, web, timeout, seedProject, localNodeInfo, allowedOrigins...),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		IdleTimeout:       60 * time.Second,

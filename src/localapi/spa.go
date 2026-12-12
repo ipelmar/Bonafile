@@ -30,6 +30,23 @@ func spa(web fs.FS) http.Handler {
 			http.Error(w, fmt.Sprintf("React build unavailable: %v", err), http.StatusNotFound)
 			return
 		}
+		// IPFS builds use a relative base for gateway paths. Always normalize it
+		// in the local server response, including builds that already contain a
+		// relative <base href="./">. Otherwise a refresh at /project/name loads
+		// the app assets from /project/assets and receives this HTML fallback.
+		indexHTML := string(index)
+		lowerIndex := strings.ToLower(indexHTML)
+		if baseStart := strings.Index(lowerIndex, "<base"); baseStart >= 0 {
+			if tagEnd := strings.Index(indexHTML[baseStart:], ">"); tagEnd >= 0 {
+				indexHTML = indexHTML[:baseStart] + `<base href="/">` + indexHTML[baseStart+tagEnd+1:]
+			}
+		} else if headStart := strings.Index(lowerIndex, "<head"); headStart >= 0 {
+			if tagEnd := strings.Index(indexHTML[headStart:], ">"); tagEnd >= 0 {
+				insertAt := headStart + tagEnd + 1
+				indexHTML = indexHTML[:insertAt] + `<base href="/">` + indexHTML[insertAt:]
+			}
+		}
+		index = []byte(indexHTML)
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		if r.Method != http.MethodHead {
 			_, _ = w.Write(index)

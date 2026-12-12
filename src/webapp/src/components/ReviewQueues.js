@@ -1,6 +1,5 @@
 import { PixelPanel, PixelButton } from './PixelUI';
 import React, { useCallback, useEffect, useState } from 'react';
-import { ethers } from 'ethers';
 import { useNavigate } from 'react-router-dom';
 import { localAPI } from '../utils/localAPI';
 import PixelIcon from './PixelIcon';
@@ -43,7 +42,6 @@ export default function ReviewQueues({ name, contract, account, refreshKey, onAc
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [recipient, setRecipient] = useState('');
 
   const refresh = useCallback(async () => {
     const [cids, balance] = await Promise.all([
@@ -58,7 +56,7 @@ export default function ReviewQueues({ name, contract, account, refreshKey, onAc
       const { source, proposer, approvals, required, voted, stale } = review;
       return { cid, ...metadata.info, source, proposer, approvals, required, voted, stale };
     }));
-    setCanReview(balance.gt(0));
+    setCanReview(Number(balance) > 0);
     setReviews(records);
   }, [name, contract, account]);
 
@@ -102,20 +100,6 @@ export default function ReviewQueues({ name, contract, account, refreshKey, onAc
     }),
   };
 
-  function shareToken(event) {
-    event.preventDefault();
-    run(async () => {
-      const to = ethers.utils.getAddress(recipient.trim());
-      if (to.toLowerCase() === account.toLowerCase()) throw new Error('Choose a different reviewer account.');
-      const token = new ethers.Contract(await contract.token(), [
-        'function safeTransferFrom(address from,address to,uint256 id,uint256 value,bytes data)',
-      ], contract.signer);
-      const transaction = await token.safeTransferFrom(account, to, await contract.NameToID(name), 1, '0x');
-      await transaction.wait();
-      setRecipient('');
-    });
-  }
-
   return (
     <PixelPanel>
       <div className='worktree-heading'>
@@ -129,15 +113,6 @@ export default function ReviewQueues({ name, contract, account, refreshKey, onAc
           <ReviewList title='Merge reviews' reviews={reviews.filter(review => review.source)} {...actions} />
           </div>
         </>
-      )}
-      {canReview && (
-        <form className='worktree-actions' onSubmit={shareToken}>
-          <input aria-label='Reviewer wallet address' placeholder='Reviewer wallet address'
-            value={recipient} onChange={event => setRecipient(event.target.value)} />
-          <PixelButton type='submit' disabled={busy || !ethers.utils.isAddress(recipient.trim())}>
-            Transfer 1 voting-power token
-          </PixelButton>
-        </form>
       )}
     </PixelPanel>
   );

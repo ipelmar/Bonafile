@@ -1,13 +1,11 @@
-# Go build output and test profiles
+# Generated build artifacts, test reports, and tool caches
 /bonafile
 /bonafile.exe
 /dist/
 /coverage.out
 /coverage.html
 /test-results/
-**/*_test.go
-**/*.test.js
-/src/contracts/test/
+# Ignore generated coverage and test reports, not test source files.
 coverage/
 playwright-report/
 .nyc_output/

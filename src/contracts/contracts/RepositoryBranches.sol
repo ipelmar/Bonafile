@@ -53,7 +53,12 @@ contract RepositoryBranches is MergeReview {
     function proposeBranchCommit(string calldata branch, string calldata cid, bytes32 expectedHistory)
         external ProjectExist(branch)
     {
-        require(branchMaintainer[branch] == msg.sender, "Only the branch maintainer can propose commits");
+        address maintainer = branchMaintainer[branch];
+        if (maintainer == address(0)) {
+            require(token.balanceOf(msg.sender, NameToID[branch]) > 0, "Only project token holders can propose commits");
+        } else {
+            require(maintainer == msg.sender, "Only the branch maintainer can propose commits");
+        }
         _proposeCommit(branch, cid, expectedHistory);
     }
 

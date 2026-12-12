@@ -1,5 +1,4 @@
 import { localAPI } from '../utils/localAPI';
-import WalletBalance from '../components/WalletBalance';
 import { PixelPanel, PixelButton } from '../components/PixelUI';
 import React, {useState} from 'react';
 import { useWallet } from '../utils/WalletContext';
@@ -8,6 +7,7 @@ import { useNavigate } from 'react-router-dom';
 import "../css/spinnerGreen.css";
 import PixelIcon from '../components/PixelIcon';
 import HelpButton from '../components/HelpButton';
+import HomeSvg from '../assets/home.svg';
 
 function isUnauthorized(error) {
     return [error, error?.error, error?.error?.error, error?.data?.originalError].some(
@@ -45,7 +45,15 @@ const CreateNewProject = () => {
             const { ipfsCID } = await localAPI('upload', { path, name });
             const transaction = await contract.createProject(ipfsCID, name);
             await transaction.wait();
-            navigate(`/project/${encodeURIComponent(name)}`);
+            let seedingWarning = '';
+            try {
+                await localAPI('seed_project', { name });
+            } catch (seedError) {
+                seedingWarning = seedError.message || 'Automatic local seeding failed.';
+            }
+            navigate(`/project/${encodeURIComponent(name)}`, {
+                state: seedingWarning ? { seedingWarning } : undefined,
+            });
         } catch (error) {
             if (isUnauthorized(error)) {
                 setAuthorizationRequired(true);
@@ -136,14 +144,13 @@ const CreateNewProject = () => {
     <div className='background create-project-background'>
         <main className='create-project-shell'>
         <header className='create-project-header'>
-            <button type='button' className='create-home-button' onClick={() => navigate('/')} aria-label='Back to projects'>
-                <PixelIcon name='previous' size={18} /> Home
+            <button type='button' className='create-home-button' onClick={() => navigate('/')} aria-label='Home'>
+                <img className='HomeButton' src={HomeSvg} alt='' />
             </button>
             <div><PixelIcon name='project' size={23} /><span><strong>New project</strong><small>Set up a shared repository</small></span></div>
             <HelpButton />
         </header>
         {getStep()}
-        <WalletBalance />
         {error && (
             <PixelPanel className="wallet-feedback">
                 <p role="alert">{error}</p>

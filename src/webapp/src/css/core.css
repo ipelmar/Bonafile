@@ -1,0 +1,105 @@
+:root {
+  --color-one: #171b1a;
+  --color-two: #242927;
+  --color-three: #282d2a;
+  --color-four: #796b58;
+  --color-text: #eee7dc;
+  --color-text-bright: #f6efe4;
+  --brown-bright: #3b443e;
+  --brown-bright-text: #b9b9b0;
+  --ui-canvas: #171b19;
+  --ui-surface: #202522;
+  --ui-raised: #292f2b;
+  --ui-accent: #d1b27b;
+  --ui-sage: #9bb59a;
+  --ui-danger: #d98980;
+  --font-ui: 'Pixelify Sans', sans-serif;
+  --font-reading: var(--font-ui);
+  --font-code: ui-monospace, monospace;
+  --radius-control: 0.5rem;
+  --radius-card: 0.65rem;
+  --radius-panel: 0.8rem;
+  --duration-press: 60ms;
+  --duration-color: 120ms;
+  --border-pixel: url("data:image/svg+xml,%3Csvg width='24' height='24' viewBox='0 0 24 24' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath fill-rule='evenodd' clip-rule='evenodd' d='M16 0H8v4H4v4H0v8h4v4h4v4h8v-4h4v-4h4V8h-4V4h-4V0zm0 4v4h4v8h-4v4H8v-4H4V8h4V4h8z' fill='%23796b58'/%3E%3C/svg%3E") 8 stretch;
+}
+
+html, body, #root { width: 100%; min-width: 320px; min-height: 100%; margin: 0; }
+html, body { background: var(--ui-canvas); }
+body { color: var(--color-text-bright); font-family: var(--font-ui); overflow-x: hidden; }
+*, *::before, *::after { box-sizing: border-box; }
+button, input, textarea, select { font-family: var(--font-ui); font-size: 0.88rem; }
+button { line-height: 1.2; }
+button:not(:disabled) { transition: transform var(--duration-press) ease-out, border-color var(--duration-color) ease, background-color var(--duration-color) ease, color var(--duration-color) ease; }
+button:not(:disabled):hover { transform: translateY(-1px); }
+button:not(:disabled):active { transform: translateY(0) scale(0.98); }
+button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 3px; }
+::selection { color: #f6efe4; background: #796b5880; }
+:root *::-webkit-scrollbar { width: 8px; height: 8px; }
+:root *::-webkit-scrollbar-track { background: #171b1a; }
+:root *::-webkit-scrollbar-thumb { border: 2px solid #171b1a; border-radius: 8px; background: #786b59; }
+:root *::-webkit-scrollbar-thumb:hover { background: #a28b6a; }
+
+.pixel-button,
+.worktree-panel input:not([type='checkbox']),
+.worktree-panel select,
+.worktree-panel textarea,
+.branch-checkout-row select,
+.branch-action-controls input,
+.branch-action-controls select,
+.pixel-dialog-form input,
+.pixel-dialog-form textarea,
+.home-account,
+.home-create-button,
+.connectWalletLandingPage {
+  box-sizing: border-box;
+  min-height: 2.65rem;
+  height: 2.65rem;
+  border: 1px solid #796b58;
+  border-image: none;
+  border-radius: 0.55rem;
+  font-size: 0.88rem;
+  line-height: 1.2;
+}
+.pixel-button {
+  padding: 0.45rem 0.8rem;
+  box-shadow: 2px 3px 0 #101311;
+}
+.pixel-button-primary { border-color: #d7b27b; }
+.worktree-panel input:not([type='checkbox']),
+.worktree-panel select,
+.pixel-dialog-form input,
+.pixel-dialog-form textarea,
+.branch-checkout-row select,
+.branch-action-controls input,
+.branch-action-controls select {
+  min-width: 0;
+  padding: 0.45rem 0.65rem;
+  border: 1px solid #746b5e;
+  border-radius: 0.5rem;
+  font-size: 0.86rem;
+  line-height: 1.25;
+  box-shadow: inset 0 1px #ffffff08;
+}
+.worktree-panel textarea, .pixel-dialog-form textarea { height: auto; min-height: 6rem; }
+.home-account, .home-create-button, .connectWalletLandingPage { padding: 0.45rem 0.8rem; }
+.home-account { height: auto; min-height: 3.1rem; }
+.home-create-button { box-shadow: 2px 3px 0 #101311; }
+.home-create-button:hover { transform: translateY(-1px); }
+.connectWalletLandingPage { box-shadow: 2px 3px 0 #101311; }
+.connectWalletLandingPage:hover { box-shadow: 2px 3px 0 #101311; }
+.review-columns > .worktree-list + .worktree-list { border: 0; padding-left: 0; }
+
+.pixel-icon { display: inline-block; flex: 0 0 auto; vertical-align: middle; }
+.background {
+  position: relative;
+  min-height: 100vh;
+  height: auto;
+  overflow-x: hidden;
+  background-color: var(--ui-canvas);
+  background-image: radial-gradient(ellipse at 18% 0%, #39453a42 0%, transparent 42rem);
+  background-size: auto;
+  background-position: center top;
+  z-index: auto;
+}
+

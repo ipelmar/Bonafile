@@ -95,6 +95,7 @@ if [[ $PROCESS_ONLY == true ]]; then
 fi
 
 rm -f -- "${BIN_DIR}/bonafile" "${ROOT}/bonafile"
+rm -f -- "${CONFIG_HOME}/bonafile/ipfs-provide-strategy"
 if [[ $(basename -- "$DATA_DIR") != bonafile || "$DATA_DIR" == / || "$DATA_DIR" == "$HOME" ]]; then
   echo "Refusing to remove unexpected installation data path: $DATA_DIR" >&2
   exit 1

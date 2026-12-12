@@ -1,29 +1,43 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { ethers } from 'ethers';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { BrowserProvider, Contract, formatEther } from 'ethers';
 import { CONTRACT_ADDRESS, CONTRACT_ABI } from './SmartContract';
+import { SUPPORTED_NETWORKS, WALLET_REFRESH_INTERVAL_MS } from './constants';
 
 const WalletContext = createContext();
-const expectedChain = Number(process.env.REACT_APP_CONTRACT_CHAIN_ID) || null;
-const supportedNetworks = {
-  31337: { chainName: 'Bonafile Local', rpcUrls: ['http://127.0.0.1:8545'] },
-  11155111: { chainName: 'Sepolia', rpcUrls: ['https://ethereum-sepolia-rpc.publicnode.com'] },
-};
-
+const expectedChain = Number(import.meta.env.VITE_CONTRACT_CHAIN_ID) || null;
 export function WalletProvider({ children }) {
   const ethereum = window.ethereum;
   const [account, setAccount] = useState(null);
   const [checkingWallet, setCheckingWallet] = useState(true);
+  const [checkingContract, setCheckingContract] = useState(false);
+  const [contract, setContract] = useState(null);
   const [chainId, setChainId] = useState(null);
   const disconnected = useRef(false);
   const sessionVersion = useRef(0);
 
-  const contract = useMemo(() => {
-    if (!ethereum || !account) return null;
-
-    const provider = new ethers.providers.Web3Provider(ethereum, 'any');
-    const address = process.env.REACT_APP_CONTRACT_ADDRESS || CONTRACT_ADDRESS;
-    const abi = process.env.REACT_APP_CONTRACT_ABI ? JSON.parse(process.env.REACT_APP_CONTRACT_ABI) : CONTRACT_ABI;
-    return new ethers.Contract(address, abi, provider.getSigner(account));
+  useEffect(() => {
+    if (!ethereum || !account) {
+      setContract(null);
+      setCheckingContract(false);
+      return undefined;
+    }
+    let active = true;
+    setCheckingContract(true);
+    async function connectContract() {
+      try {
+        const provider = new BrowserProvider(ethereum);
+        const signer = await provider.getSigner(account);
+        const address = import.meta.env.VITE_CONTRACT_ADDRESS || CONTRACT_ADDRESS;
+        const abi = import.meta.env.VITE_CONTRACT_ABI ? JSON.parse(import.meta.env.VITE_CONTRACT_ABI) : CONTRACT_ABI;
+        if (active) setContract(new Contract(address, abi, signer));
+      } catch (_) {
+        if (active) setContract(null);
+      } finally {
+        if (active) setCheckingContract(false);
+      }
+    }
+    connectContract();
+    return () => { active = false; };
   }, [ethereum, account]);
 
   useEffect(() => {
@@ -89,7 +103,7 @@ export function WalletProvider({ children }) {
     ethereum.on?.('connect', onConnect);
     window.addEventListener('focus', restoreSession);
     document.addEventListener('visibilitychange', refreshWhenVisible);
-    const refreshTimer = window.setInterval(refreshWhenVisible, 5000);
+    const refreshTimer = window.setInterval(refreshWhenVisible, WALLET_REFRESH_INTERVAL_MS);
     restoreSession();
     return () => {
       active = false;
@@ -134,10 +148,10 @@ export function WalletProvider({ children }) {
     const [wei, chain, code] = await Promise.all([
       ethereum.request({ method: 'eth_getBalance', params: [account, 'latest'] }),
       ethereum.request({ method: 'eth_chainId' }),
-      ethereum.request({ method: 'eth_getCode', params: [contract.address, 'latest'] }),
+      ethereum.request({ method: 'eth_getCode', params: [contract.target, 'latest'] }),
     ]);
     return {
-      eth: ethers.utils.formatEther(wei),
+      eth: formatEther(wei),
       chain: Number(chain),
       contractAvailable: code !== '0x',
     };
@@ -148,11 +162,11 @@ export function WalletProvider({ children }) {
     try {
       await ethereum.request({ method: 'wallet_switchEthereumChain', params: [{ chainId }] });
     } catch (error) {
-      if (error.code !== 4902 || !supportedNetworks[expectedChain]) throw error;
+      if (error.code !== 4902 || !SUPPORTED_NETWORKS[expectedChain]) throw error;
       await ethereum.request({
         method: 'wallet_addEthereumChain',
         params: [{
-          chainId, ...supportedNetworks[expectedChain],
+          chainId, ...SUPPORTED_NETWORKS[expectedChain],
           nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
         }],
       });
@@ -165,10 +179,10 @@ export function WalletProvider({ children }) {
   const networkMismatch = Boolean(account && expectedChain && chainId !== expectedChain);
   return (
     <WalletContext.Provider value={{
-      account, contract, checkingWallet, isConnected: Boolean(account), connectWallet, checkTransactionAccount,
+      account, contract, checkingWallet, checkingContract, isConnected: Boolean(account), connectWallet, checkTransactionAccount,
       networkMismatch, switchNetwork, readWalletBalance, chainId, expectedChain,
-      networkName: supportedNetworks[expectedChain]?.chainName,
-      networkRPC: supportedNetworks[expectedChain]?.rpcUrls[0],
+      networkName: SUPPORTED_NETWORKS[expectedChain]?.chainName,
+      networkRPC: SUPPORTED_NETWORKS[expectedChain]?.rpcUrls[0],
     }}>
       {children}
     </WalletContext.Provider>

@@ -1,0 +1,28 @@
+/* Branch dashboard */
+.repository-branches { flex: 0 0 auto; padding: 0.75rem 0.9rem; border: 6px solid var(--color-four); border-image: var(--border-pixel); border-radius: 0.8rem; color: var(--color-text-bright); background: var(--ui-surface); box-shadow: 2px 3px 0 #101311; }
+.branch-dashboard-heading, .branch-dashboard-heading > div, .branch-checkout-row { display: flex; align-items: center; }
+.branch-dashboard-heading { justify-content: space-between; gap: 1rem; margin-bottom: 0.5rem; }
+.branch-dashboard-heading > div { gap: 0.55rem; color: var(--ui-accent); }
+.branch-dashboard-heading h2 { color: var(--color-text-bright); font-size: 1rem; }
+.branch-dashboard-heading small { display: block; color: var(--brown-bright-text); font-family: var(--font-ui); font-size: 0.68rem; }
+.branch-current-label { padding: 0.25rem 0.5rem; border: 1px solid #a7c9a844; border-radius: 999px; color: var(--brown-bright-text); background: #a7c9a810; font-family: var(--font-ui); font-size: 0.7rem; }
+.branch-current-label strong { color: var(--ui-sage); font-family: var(--font-ui); }
+.branch-checkout-row { flex-wrap: wrap; gap: 0.5rem; }
+.branch-checkout-row > label { color: var(--brown-bright-text); font-family: var(--font-ui); font-size: 0.75rem; }
+.branch-checkout-row select { flex: 0 1 14rem; }
+.branch-source-link { display: inline-flex; align-items: center; gap: 0.35rem; margin-left: auto; padding: 0.3rem 0.45rem; border: 0; color: var(--brown-bright-text); background: transparent; font: inherit; font-size: 0.72rem; cursor: pointer; }
+.branch-source-link:hover { color: var(--ui-accent); }
+.branch-actions-disclosure { margin-top: 0.4rem; border-top: 1px solid #d7b27b2e; }
+.branch-actions-disclosure > summary { display: flex; align-items: center; gap: 0.45rem; width: fit-content; padding: 0.5rem 0.2rem 0.1rem; color: var(--ui-accent); font-size: 0.77rem; cursor: pointer; list-style: none; }
+.branch-actions-disclosure > summary::-webkit-details-marker { display: none; }
+.branch-actions-disclosure > summary::after { content: '+'; margin-left: 0.2rem; color: var(--brown-bright-text); }
+.branch-actions-disclosure[open] > summary::after { content: '−'; }
+.branch-action-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; padding: 0.5rem 0 0.25rem; }
+.branch-action-card { display: grid; align-content: start; gap: 0.35rem; min-width: 0; padding: 0.65rem; border: 1px solid #d7b27b33; border-radius: 0.6rem; background: #10151366; }
+.branch-action-card h3 { display: flex; align-items: center; gap: 0.4rem; margin: 0; color: var(--color-text-bright); font-size: 0.85rem; }
+.branch-action-card h3 .pixel-icon { color: var(--ui-accent); }
+.branch-action-card p { margin: 0; color: var(--brown-bright-text); font-family: var(--font-reading); font-size: 0.76rem; }
+.branch-action-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin-top: 0.25rem; }
+.branch-action-controls > input, .branch-action-controls > select { flex: 1 1 9rem; width: auto; }
+.branch-merge-card { grid-column: 1 / -1; }
+

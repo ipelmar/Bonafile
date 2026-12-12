@@ -72,7 +72,7 @@ const PageLearn = ({scroll}) => {
 
       <motion.div initial={{opacity: 0}} className="explainBox">
         <strong>8</strong>
-        <span>Send Voting Power To Your Peers</span>
+        <span>Distribute Voting Power To Your Peers</span>
       </motion.div>
 
       <motion.div initial={{opacity: 0}} className="explainBox">

@@ -13,11 +13,11 @@ Bonafile is an open-source, blockchain-based alternative to GitHub. It uses IPFS
 - Create and clone projects, create feature branches or forks, publish commits, propose merges, list pending reviews, and cast or withdraw token-weighted votes. Voting does not spend tokens.
 - Inspect project contributors and voting power, distribute allocated tokens, and claim pending tokens.
 - Use the React wallet app or an encrypted local CLI wallet for on-chain actions, with live updates from the local client.
-- Run the web app and client locally, or publish and seed the static app through IPFS.
+- Run the local web client independently from IPFS seeding, and choose which project histories or the web app this node keeps available.
 
 ## Install and run
 
-Supported setup: Linux with Bash, Go 1.25.7+, Node.js and npm, and [Kubo](https://docs.ipfs.tech/install/command-line/) (`ipfs` available on `PATH`). The installer builds the Go CLI and React app; it does not install Kubo.
+Supported setup: Linux with Bash, Go 1.26+, Node.js and npm, `curl`, `tar`, and `sha512sum` (or `shasum`). The installer builds the Go CLI and React app, downloads and verifies Kubo v0.43.2 into `~/.local/share/bonafile/kubo`, then configures its local repo to announce pinned content only. Set `KUBO_VERSION` to choose another Kubo release. Run `./scripts/configure-ipfs.sh` again after changing `IPFS_PATH`.
 
 ```sh
 git clone https://github.com/ipelmar/Bonafile.git
@@ -27,7 +27,7 @@ export PATH="$HOME/.local/bin:$PATH"
 bonafile services
 ```
 
-In the services menu, press **Enter** to start or stop the full Bonafile stack. It starts Kubo, the local client, and the web app. Open [http://127.0.0.1:8000](http://127.0.0.1:8000). Press **q** to leave the menu; the services keep running. Add the `PATH` line to your shell profile to use `bonafile` in new terminals.
+In the services menu, use **↑/↓** and **Enter** to manage the local Bonafile app, seed the web app, or seed individual local project histories. Seeding starts Kubo when needed, and your project selections persist between runs. Bonafile configures its managed Kubo node to announce recursively pinned content only. Turning an item off removes its local pin but keeps its blocks in the local store; it does not delete the project from IPFS. Existing provider records can remain visible until they expire, and peers already connected to this node may still request cached blocks. Starting the Bonafile app builds the web client and serves it locally at [http://127.0.0.1:8000](http://127.0.0.1:8000); this does not automatically seed the web app. Press **q** to leave the menu while selected services keep running. Add the `PATH` line to your shell profile to use `bonafile` in new terminals.
 
 ### Local blockchain for development
 
@@ -110,6 +110,15 @@ Build the CLI and production web app with:
 go build ./cmd/bonafile
 npm --prefix src/webapp ci
 npm --prefix src/webapp run build
+```
+
+Run the automated checks with:
+
+```sh
+go test ./...
+go vet ./...
+npm --prefix src/webapp test
+npm --prefix src/contracts test
 ```
 
 For a Sepolia contract deployment, copy `src/contracts/.env.example` to `src/contracts/.env`, set the RPC URL and deployer key, then run `DEPLOYMENT_ID=dev-001 npm --prefix src/contracts run deploy:sepolia`. Keep `.env` and private keys local.

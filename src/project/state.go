@@ -164,6 +164,39 @@ func (s *Service) Projects() ([]string, error) {
 	return result, nil
 }
 
+// SeedCIDs returns the accepted history and locally published commit objects
+// for a checkout, without loading their contents from IPFS.
+func (s *Service) SeedCIDs(name string) ([]string, error) {
+	dir, unlock, err := s.project(name)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	details, err := readDetails(dir)
+	if err != nil {
+		return nil, err
+	}
+	seen := make(map[string]struct{}, len(details.Changes)+len(details.Commits))
+	result := make([]string, 0, len(details.Changes)+len(details.Commits))
+	appendCID := func(cid string) {
+		if cid == "" {
+			return
+		}
+		if _, ok := seen[cid]; ok {
+			return
+		}
+		seen[cid] = struct{}{}
+		result = append(result, cid)
+	}
+	for _, cid := range details.Changes {
+		appendCID(cid)
+	}
+	for _, commit := range details.Commits {
+		appendCID(commit.CID)
+	}
+	return result, nil
+}
+
 // WorkspacePaths returns the local checkout roots associated with registered
 // projects. Branches that share a workspace are returned as separate entries.
 func (s *Service) WorkspacePaths() ([]WorkspacePath, error) {

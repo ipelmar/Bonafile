@@ -4,6 +4,7 @@ import { formatAddress } from '../utils/formatAddress';
 import AddressAvatar from './AddressAvatar';
 import PixelIcon from './PixelIcon';
 import { PixelButton } from './PixelUI';
+import { DISTRIBUTION_CLOCK_INTERVAL_MS, SECONDS_PER_DAY, SECONDS_PER_HOUR, SECONDS_PER_MINUTE } from '../utils/constants';
 
 export default function TokenDistributionPanel({
   distribution, onChangeAmount, onDistribute, onClaim, onStart,
@@ -12,16 +13,16 @@ export default function TokenDistributionPanel({
   const [time, setTime] = useState(() => Math.floor(Date.now() / 1000));
 
   useEffect(() => {
-    const timer = setInterval(() => setTime(Math.floor(Date.now() / 1000)), 1000);
+    const timer = setInterval(() => setTime(Math.floor(Date.now() / 1000)), DISTRIBUTION_CLOCK_INTERVAL_MS);
     return () => clearInterval(timer);
   }, []);
 
   function formatCountdown(seconds) {
     if (!(seconds > 0)) return null;
     const remaining = Math.ceil(seconds);
-    const days = Math.floor(remaining / 86400);
-    const hours = Math.floor((remaining % 86400) / 3600);
-    const minutes = Math.floor((remaining % 3600) / 60);
+    const days = Math.floor(remaining / SECONDS_PER_DAY);
+    const hours = Math.floor((remaining % SECONDS_PER_DAY) / SECONDS_PER_HOUR);
+    const minutes = Math.floor((remaining % SECONDS_PER_HOUR) / SECONDS_PER_MINUTE);
     const secs = remaining % 60;
     if (days) return `${days}d ${hours}h`;
     if (hours) return `${hours}:${String(minutes).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;

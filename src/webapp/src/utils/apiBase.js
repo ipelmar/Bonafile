@@ -1,10 +1,12 @@
-const configuredBase = (process.env.REACT_APP_API_BASE || '').replace(/\/$/, '');
+import { DEFAULT_LOCAL_API_BASE } from './constants';
+
+const configuredBase = (import.meta.env.VITE_API_BASE || '').replace(/\/$/, '');
 
 export function localAPIBase() {
   if (configuredBase) return configuredBase;
   const hostname = window.location.hostname.toLowerCase();
   if (['localhost', '127.0.0.1', '::1', '[::1]'].includes(hostname)) return '';
-  return 'http://127.0.0.1:8000';
+  return DEFAULT_LOCAL_API_BASE;
 }
 
 export function liveEventsURL() {

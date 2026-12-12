@@ -62,8 +62,10 @@ type input struct {
 	Paths         []string           `json:"paths"`
 	All           bool               `json:"all"`
 	Unstage       bool               `json:"unstage"`
+	Staged        bool               `json:"staged"`
 	Amend         bool               `json:"amend"`
 	CommitID      string             `json:"commit_id"`
+	Index         int                `json:"index"`
 	Description   string             `json:"description"`
 	CommitMessage string             `json:"commit_message"`
 	Conflicts     project.Resolution `json:"conflicts"`
@@ -76,26 +78,36 @@ func message(value any, err error) (response, error) {
 	return response{"message": value}, err
 }
 
+func decodeInput(w http.ResponseWriter, r *http.Request) (input, bool) {
+	var in input
+	kind, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if kind != "application/json" {
+		writeJSON(w, http.StatusUnsupportedMediaType, response{"error": "expected application/json"})
+		return input{}, false
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 2<<20))
+	if err == nil {
+		trimmed := bytes.TrimSpace(body)
+		if len(trimmed) == 0 || trimmed[0] != '{' {
+			err = errors.New("expected a JSON object")
+		} else {
+			err = json.Unmarshal(trimmed, &in)
+		}
+	}
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, response{"error": err.Error()})
+		return input{}, false
+	}
+	return in, true
+}
+
 func handler(do action, timeout time.Duration, onSuccess func(input)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var in input
 		if r.Method == http.MethodPost {
-			kind, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
-			if kind != "application/json" {
-				writeJSON(w, http.StatusUnsupportedMediaType, response{"error": "expected application/json"})
-				return
-			}
-			body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 2<<20))
-			if err == nil {
-				trimmed := bytes.TrimSpace(body)
-				if len(trimmed) == 0 || trimmed[0] != '{' {
-					err = errors.New("expected a JSON object")
-				} else {
-					err = json.Unmarshal(trimmed, &in)
-				}
-			}
-			if err != nil {
-				writeJSON(w, http.StatusBadRequest, response{"error": err.Error()})
+			var ok bool
+			in, ok = decodeInput(w, r)
+			if !ok {
 				return
 			}
 		}

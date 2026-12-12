@@ -1,14 +1,48 @@
 package localapi
 
 import (
+	"bytes"
 	"errors"
 	"io/fs"
 	"net/http"
+	"path/filepath"
+	"strings"
 
 	"github.com/ipelmar/bonafile/src/project"
 )
 
 func registerStaging(post registerPOST, service *project.Service) {
+	post("worktree_diff", func(r *http.Request, in input) (response, error) {
+		diffs, err := service.Diff(r.Context(), in.Name, in.Staged)
+		if err != nil {
+			return nil, err
+		}
+		if len(in.Paths) > 0 {
+			selected := diffs[:0]
+			for _, diff := range diffs {
+				for _, requested := range in.Paths {
+					requested = filepath.ToSlash(filepath.Clean(requested))
+					if requested == diff.Path || strings.HasPrefix(diff.Path, strings.TrimSuffix(requested, "/")+"/") {
+						selected = append(selected, diff)
+						break
+					}
+				}
+			}
+			diffs = selected
+		}
+		return formattedDiffs(diffs)
+	})
+	post("history_diff", func(r *http.Request, in input) (response, error) {
+		diffs, err := service.HistoryDiff(r.Context(), in.Changes, in.Index)
+		if err != nil {
+			return nil, err
+		}
+		return formattedDiffs(diffs)
+	})
+	post("history_blame", func(r *http.Request, in input) (response, error) {
+		lines, err := service.HistoryBlame(r.Context(), in.Changes, in.FileName)
+		return response{"lines": lines}, err
+	})
 	post("checkout_branch", func(r *http.Request, in input) (response, error) {
 		path, err := service.CheckoutBranch(r.Context(), in.CurrentName, in.Name, in.Changes)
 		return response{"path": path, "branch": in.Name}, err
@@ -46,4 +80,16 @@ func registerStaging(post registerPOST, service *project.Service) {
 	post("reset_local", func(_ *http.Request, in input) (response, error) {
 		return message("success", service.ResetLocal(in.Name))
 	})
+}
+
+func formattedDiffs(diffs []project.FileDiff) (response, error) {
+	files := make([]map[string]string, 0, len(diffs))
+	for _, diff := range diffs {
+		var rendered bytes.Buffer
+		if err := project.FormatDiff(&rendered, diff); err != nil {
+			return nil, err
+		}
+		files = append(files, map[string]string{"path": diff.Path, "diff": rendered.String()})
+	}
+	return response{"files": files}, nil
 }

@@ -37,7 +37,7 @@ export default function useTokenDistribution(contract, projectName, account) {
       contract.ClaimingInterval(),
     ]);
     const [lastDistributionTime, myBalance, projectBalance, myPendingTokens, totalTokens, timeLockInterval] =
-      results.map(value => value.toNumber());
+      results.map(value => Number(value));
     const addresses = lastDistributionTime > Math.floor(Date.now() / 1000)
       ? await getContributors(contract, projectName)
       : [];

@@ -14,10 +14,11 @@ import (
 	"github.com/ipelmar/bonafile/src/project"
 )
 
-func runDiff(ctx context.Context, service *project.Service, args []string, stdout, stderr io.Writer) error {
+func runDiff(ctx context.Context, service *project.Service, args []string, rpcEndpoint string, client *http.Client, stdout, stderr io.Writer) error {
 	flags := flag.NewFlagSet("bonafile diff", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	staged := flags.Bool("staged", false, "show staged changes")
+	commitCID := flags.String("commit", "", "show an accepted commit's diff against its first parent")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -26,9 +27,32 @@ func runDiff(ctx context.Context, service *project.Service, args []string, stdou
 		return err
 	}
 	paths := flags.Args()
-	diffs, err := service.Diff(ctx, name, *staged)
-	if err != nil {
-		return err
+	var diffs []project.FileDiff
+	if *commitCID != "" {
+		if *staged {
+			return errors.New("--staged cannot be combined with --commit")
+		}
+		manifest, err := deploymentManifest()
+		if err != nil {
+			return err
+		}
+		history, err := chain.AcceptedChanges(ctx, manifest, rpcEndpoint, name, client)
+		if err != nil {
+			return err
+		}
+		index := project.HistoryCommitIndex(history, *commitCID)
+		if index < 0 {
+			return fmt.Errorf("commit %q is not in the accepted history for %s", *commitCID, name)
+		}
+		diffs, err = service.HistoryDiff(ctx, history, index)
+		if err != nil {
+			return err
+		}
+	} else {
+		diffs, err = service.Diff(ctx, name, *staged)
+		if err != nil {
+			return err
+		}
 	}
 	if len(paths) > 0 {
 		selected := diffs[:0]
@@ -54,6 +78,60 @@ func runDiff(ctx context.Context, service *project.Service, args []string, stdou
 			}
 		}
 		if err := project.FormatDiff(stdout, diff); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func runBlame(ctx context.Context, service *project.Service, args []string, rpcEndpoint string, client *http.Client, stdout io.Writer) error {
+	if len(args) != 1 {
+		return errors.New("usage: bonafile blame <file>")
+	}
+	name, err := attachCurrentCheckout(service)
+	if err != nil {
+		return err
+	}
+	manifest, err := deploymentManifest()
+	if err != nil {
+		return err
+	}
+	history, err := chain.AcceptedChanges(ctx, manifest, rpcEndpoint, name, client)
+	if err != nil {
+		return err
+	}
+	lines, err := service.HistoryBlame(ctx, history, filepath.ToSlash(filepath.Clean(args[0])))
+	if err != nil {
+		return err
+	}
+	style := styleFor(stdout)
+	type commitCredit struct{ author, title string }
+	authors := make(map[string]commitCredit)
+	for _, line := range lines {
+		if _, ok := authors[line.CID]; ok {
+			continue
+		}
+		author, err := chain.ChangeMaker(ctx, manifest, rpcEndpoint, name, line.CID, client)
+		if err != nil {
+			author = "unknown"
+		}
+		info, _ := service.PatchInfo(ctx, line.CID)
+		authors[line.CID] = commitCredit{author: author, title: info.Title}
+	}
+	for _, line := range lines {
+		credit := authors[line.CID]
+		author := credit.author
+		if len(author) > 13 {
+			author = author[:8] + "…" + author[len(author)-4:]
+		}
+		title := credit.title
+		if title == "" {
+			title = line.CID
+		}
+		if len(title) > 24 {
+			title = title[:21] + "…"
+		}
+		if _, err := fmt.Fprintf(stdout, "%s %s %s %s\n", style.muted(fmt.Sprintf("%4d", line.Number)), style.hash(author), style.muted(title), line.Text); err != nil {
 			return err
 		}
 	}

@@ -16,6 +16,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/ipelmar/bonafile/src/config"
 	"golang.org/x/crypto/sha3"
 )
 
@@ -93,6 +94,23 @@ func RepositoryBranches(ctx context.Context, manifestPath, endpoint, projectName
 	return branches, nil
 }
 
+// ChangeMaker returns the wallet address that authored an accepted patch.
+func ChangeMaker(ctx context.Context, manifestPath, endpoint, projectName, cid string, client *http.Client) (string, error) {
+	arguments := encodeStringArgumentsMany(projectName, cid)
+	encoded, err := callView(ctx, manifestPath, endpoint, "getChangeMaker(string,string)", arguments, client)
+	if err != nil {
+		return "", fmt.Errorf("read author for %s: %w", cid, err)
+	}
+	if len(encoded) < 32 {
+		return "", errors.New("contract returned an invalid author address")
+	}
+	address := hex.EncodeToString(encoded[len(encoded)-20:])
+	if strings.Trim(address, "0") == "" {
+		return "", errors.New("patch has no on-chain author")
+	}
+	return "0x" + address, nil
+}
+
 // MergeCheckpointLength returns the source history length included by the
 // latest accepted merge from source into target, or zero when none exists.
 func MergeCheckpointLength(ctx context.Context, manifestPath, endpoint, target, source string, client *http.Client) (uint64, error) {
@@ -165,8 +183,8 @@ func callView(ctx context.Context, manifestPath, endpoint, signature string, arg
 
 func defaultRPC(chainID uint64) (string, error) {
 	switch chainID {
-	case 31337:
-		return "http://127.0.0.1:8545", nil
+	case config.LocalChainID:
+		return config.DefaultLocalChainRPC, nil
 	case 11155111:
 		return "https://ethereum-sepolia-rpc.publicnode.com", nil
 	default:

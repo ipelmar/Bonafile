@@ -64,7 +64,7 @@ func (s *Service) Diff(ctx context.Context, name string, staged bool) ([]FileDif
 		if !oldOK && !newOK {
 			continue
 		}
-		entry := FileDiff{Path: path, Binary: !patch.IsText(path), BeforeExists: oldOK, AfterExists: newOK}
+		entry := FileDiff{Path: path, Binary: !patch.IsLineText(path), BeforeExists: oldOK, AfterExists: newOK}
 		if oldOK {
 			var data bytes.Buffer
 			if err := h.Write(ctx, path, oldFile, &data); err != nil {
@@ -133,9 +133,9 @@ func (s *Service) Restore(ctx context.Context, name string, paths []string, all,
 	return s.replaceCheckout(ctx, dir, d, h, work, target)
 }
 
-// FormatDiff writes a compact line-oriented diff suitable for the CLI.
+// FormatDiff writes a unified diff with line-numbered hunks.
 func FormatDiff(out io.Writer, diff FileDiff) error {
-	if _, err := fmt.Fprintf(out, "diff -- %s\n", diff.Path); err != nil {
+	if _, err := fmt.Fprintf(out, "diff --git a/%s b/%s\n", diff.Path, diff.Path); err != nil {
 		return err
 	}
 	if diff.Binary {
@@ -165,7 +165,20 @@ func FormatDiff(out io.Writer, diff FileDiff) error {
 		}
 		return nil
 	}
-	if len(oldLines) > 2000 || len(newLines) > 2000 || len(oldLines)*len(newLines) > 2_000_000 {
+	oldPath, newPath := "a/"+diff.Path, "b/"+diff.Path
+	if !diff.BeforeExists {
+		oldPath = "/dev/null"
+	}
+	if !diff.AfterExists {
+		newPath = "/dev/null"
+	}
+	if _, err := fmt.Fprintf(out, "--- %s\n+++ %s\n", oldPath, newPath); err != nil {
+		return err
+	}
+	if len(oldLines) > 2000 || len(newLines) > 2000 || len(newLines) > 0 && len(oldLines) > 2_000_000/len(newLines) {
+		if _, err := fmt.Fprintf(out, "@@ -%s +%s @@\n", lineRange(0, len(oldLines)), lineRange(0, len(newLines))); err != nil {
+			return err
+		}
 		for _, line := range oldLines {
 			if _, err := fmt.Fprintf(out, "-%s\n", line); err != nil {
 				return err
@@ -178,9 +191,9 @@ func FormatDiff(out io.Writer, diff FileDiff) error {
 		}
 		return nil
 	}
-	rows := len(oldLines) + 1
+	matrixRows := len(oldLines) + 1
 	cols := len(newLines) + 1
-	lcs := make([]uint32, rows*cols)
+	lcs := make([]uint32, matrixRows*cols)
 	for i := len(oldLines) - 1; i >= 0; i-- {
 		for j := len(newLines) - 1; j >= 0; j-- {
 			cell := i*cols + j
@@ -193,27 +206,81 @@ func FormatDiff(out io.Writer, diff FileDiff) error {
 			}
 		}
 	}
+	type row struct {
+		kind byte
+		text string
+	}
+	rows := make([]row, 0, len(oldLines)+len(newLines))
 	for i, j := 0, 0; i < len(oldLines) || j < len(newLines); {
 		if i < len(oldLines) && j < len(newLines) && oldLines[i] == newLines[j] {
+			rows = append(rows, row{' ', oldLines[i]})
 			i++
 			j++
 			continue
 		}
 		if i < len(oldLines) && (j == len(newLines) || lcs[(i+1)*cols+j] >= lcs[i*cols+j+1]) {
-			if _, err := fmt.Fprintf(out, "-%s\n", oldLines[i]); err != nil {
-				return err
-			}
+			rows = append(rows, row{'-', oldLines[i]})
 			i++
 			continue
 		}
 		if j < len(newLines) {
-			if _, err := fmt.Fprintf(out, "+%s\n", newLines[j]); err != nil {
-				return err
-			}
+			rows = append(rows, row{'+', newLines[j]})
 			j++
 		}
 	}
+	type span struct{ start, end int }
+	hunks := make([]span, 0)
+	for i, row := range rows {
+		if row.kind == ' ' {
+			continue
+		}
+		start, end := max(0, i-3), min(len(rows), i+4)
+		if len(hunks) > 0 && start <= hunks[len(hunks)-1].end {
+			hunks[len(hunks)-1].end = max(hunks[len(hunks)-1].end, end)
+		} else {
+			hunks = append(hunks, span{start, end})
+		}
+	}
+	oldBefore, newBefore := 0, 0
+	rowCursor := 0
+	for _, hunk := range hunks {
+		oldCount, newCount := 0, 0
+		for _, row := range rows[rowCursor:hunk.start] {
+			if row.kind != '+' {
+				oldBefore++
+			}
+			if row.kind != '-' {
+				newBefore++
+			}
+		}
+		for _, row := range rows[hunk.start:hunk.end] {
+			if row.kind != '+' {
+				oldCount++
+			}
+			if row.kind != '-' {
+				newCount++
+			}
+		}
+		if _, err := fmt.Fprintf(out, "@@ -%s +%s @@\n", lineRange(oldBefore, oldCount), lineRange(newBefore, newCount)); err != nil {
+			return err
+		}
+		for _, row := range rows[hunk.start:hunk.end] {
+			if _, err := fmt.Fprintf(out, "%c%s\n", row.kind, row.text); err != nil {
+				return err
+			}
+		}
+		oldBefore += oldCount
+		newBefore += newCount
+		rowCursor = hunk.end
+	}
 	return nil
+}
+
+func lineRange(before, count int) string {
+	if count == 0 {
+		return fmt.Sprintf("%d,0", before)
+	}
+	return fmt.Sprintf("%d,%d", before+1, count)
 }
 
 func splitLines(data []byte, exists bool) []string {

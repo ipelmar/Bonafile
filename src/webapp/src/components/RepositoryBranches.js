@@ -25,7 +25,10 @@ export default function RepositoryBranches({ contract, projectName }) {
     setRepository(null);
     setSelectedBranch(projectName);
     setError('');
-    Promise.all([contract.getOrigin(projectName), contract.getBranches(projectName)])
+    const originRequest = typeof contract.getOrigin === 'function'
+      ? contract.getOrigin(projectName).catch(() => ({ repository: projectName, source: '', sourceHead: '', isFork: false }))
+      : Promise.resolve({ repository: projectName, source: '', sourceHead: '', isFork: false });
+    Promise.all([originRequest, contract.getBranches(projectName).catch(() => [])])
       .then(([origin, branches]) => {
         if (active) setRepository({ origin, branches });
       })
@@ -85,7 +88,7 @@ export default function RepositoryBranches({ contract, projectName }) {
       let mergeBase = [];
       if (reviewWorkflow) {
         const checkpoint = await contract.getMergeCheckpoint(target, source);
-        const prefix = sourceChanges.slice(0, checkpoint.sourceLength.toNumber());
+        const prefix = sourceChanges.slice(0, Number(checkpoint.sourceLength));
         if (changes.includes(checkpoint.mergeCID) && historyHash(prefix) === checkpoint.sourceHash) {
           mergeBase = prefix;
         }
