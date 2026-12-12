@@ -81,5 +81,5 @@ func (s *Service) CreateMergePatch(ctx context.Context, target, source, checkpoi
 	if err := writePatchInfo(dir, info); err != nil {
 		return "", err
 	}
-	return s.store.AddDirectory(ctx, dir)
+	return s.publishPatch(ctx, dir, "", target)
 }

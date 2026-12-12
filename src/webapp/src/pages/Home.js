@@ -1,3 +1,4 @@
+import { isPrivateProject, privateLabel } from '../utils/privateProjects';
 import { localAPI } from '../utils/localAPI';
 import React, { useCallback, useState, useEffect } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
@@ -35,7 +36,7 @@ function ProjectShelf({ title, icon, projects, emptyMessage, offset, onPage, onO
               whileHover={reduceMotion ? undefined : { y: -2, transition: pixelMotion }}
               whileTap={reduceMotion ? undefined : { y: 0, scale: 0.97, transition: pixelMotion }}>
               <span className='home-project-mark'><PixelIcon name='folder' size={20} /></span>
-              <span className='home-project-name' title={project.name}>{project.name}</span>
+              <span className='home-project-name' title={project.name}>{privateLabel(project.name)}{isPrivateProject(project.name) && <> · Private</>}</span>
               <span className='home-project-stat'><PixelIcon name='team' size={16} />{project.participants}</span>
               <span className='home-project-stat'><PixelIcon name='commit' size={16} />{project.changes}</span>
             </motion.button>

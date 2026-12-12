@@ -1,3 +1,4 @@
+import { privateLabel } from '../utils/privateProjects';
 import { formatAddress } from '../utils/formatAddress';
 import { localAPI } from '../utils/localAPI';
 import React, { useCallback, useEffect, useState } from 'react';
@@ -277,7 +278,7 @@ function ProjectDevelopment() {
                 </motion.button>
 
                 <div className='projectHeader development-context'>
-                  <span><strong>Development</strong><small>{projectName}</small></span>
+                  <span><strong>Development</strong><small>{privateLabel(projectName)}</small></span>
                 </div>
 
                 {projectState.state !== 353 ?

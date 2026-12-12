@@ -19,7 +19,7 @@ type Storage interface {
 }
 
 type Service struct {
-	store Storage
+	store privateStore
 	dir   string
 	locks [64]sync.Mutex
 }
@@ -47,7 +47,7 @@ func New(dir string, store Storage) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Service{dir: abs, store: store}, nil
+	return &Service{dir: abs, store: privateStore{store}}, nil
 }
 
 func (s *Service) Create(ctx context.Context, name, workspace string) (string, error) {
@@ -108,7 +108,7 @@ func (s *Service) Create(ctx context.Context, name, workspace string) (string, e
 	if err := patch.NewHistory(s.store).Create(ctx, patchDir, root, patch.Empty(), local); err != nil {
 		return "", err
 	}
-	cid, err := s.store.AddDirectory(ctx, patchDir)
+	cid, err := s.publishPatch(ctx, patchDir, name, nil)
 	if err != nil {
 		return "", err
 	}

@@ -258,8 +258,12 @@ func runUpdate(ctx context.Context, service *project.Service, args []string, rpc
 }
 
 func runCreate(ctx context.Context, service *project.Service, args []string, rpcEndpoint, from string, signer *chain.TransactionSigner, client *http.Client, stdout io.Writer) error {
+	private := len(args) != 0 && args[0] == "--private"
+	if private {
+		args = args[1:]
+	}
 	if len(args) < 1 || len(args) > 2 {
-		return errors.New("usage: bonafile create <project-name> [existing-folder]")
+		return errors.New("usage: bonafile create [--private] <project-name> [existing-folder]")
 	}
 	folder := "."
 	if len(args) == 2 {
@@ -269,21 +273,31 @@ func runCreate(ctx context.Context, service *project.Service, args []string, rpc
 	if err != nil {
 		return err
 	}
-	cid, err := service.Create(ctx, args[0], folder)
-	if err != nil {
-		return err
-	}
 	manifest, err := deploymentManifest()
 	if err != nil {
 		return err
 	}
-	tx, err := chain.CreateProject(ctx, manifest, rpcEndpoint, from, cid, args[0], signer, client)
+	name := args[0]
+	var cid string
+	if private {
+		password, passwordErr := privatePassword()
+		if passwordErr != nil {
+			return passwordErr
+		}
+		name, cid, err = service.CreatePrivate(ctx, name, folder, password)
+	} else {
+		cid, err = service.Create(ctx, name, folder)
+	}
+	if err != nil {
+		return err
+	}
+	tx, err := chain.CreateProject(ctx, manifest, rpcEndpoint, from, cid, name, signer, client)
 	if err != nil {
 		return fmt.Errorf("base snapshot is stored locally, but project creation was not submitted: %w", err)
 	}
 	if err := chain.WaitForTransaction(ctx, manifest, rpcEndpoint, tx, client); err != nil {
 		return fmt.Errorf("project creation transaction %s: %w", tx, err)
 	}
-	_, err = fmt.Fprintf(stdout, "%s %s\n%s %s\n%s %s\n", styleFor(stdout).success("Created project"), styleFor(stdout).brand(args[0]), styleFor(stdout).muted("Checkout:"), folder, styleFor(stdout).muted("Transaction:"), styleFor(stdout).hash(tx))
+	_, err = fmt.Fprintf(stdout, "%s %s\n%s %s\n%s %s\n", styleFor(stdout).success("Created project"), styleFor(stdout).brand(name), styleFor(stdout).muted("Checkout:"), folder, styleFor(stdout).muted("Transaction:"), styleFor(stdout).hash(tx))
 	return err
 }

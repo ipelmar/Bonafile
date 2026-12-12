@@ -122,7 +122,7 @@ func localOnly(next http.Handler, configured map[string]struct{}) http.Handler {
 			w.Header().Add("Vary", "Origin")
 			if r.Method == http.MethodOptions {
 				w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-				w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+				w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-Bonafile-Project-Key")
 				if strings.EqualFold(r.Header.Get("Access-Control-Request-Private-Network"), "true") {
 					w.Header().Set("Access-Control-Allow-Private-Network", "true")
 				}
@@ -131,6 +131,17 @@ func localOnly(next http.Handler, configured map[string]struct{}) http.Handler {
 			}
 		}
 		w.Header().Set("X-Content-Type-Options", "nosniff")
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			w.Header().Set("Cache-Control", "no-store")
+			if encoded := r.Header.Get("X-Bonafile-Project-Key"); encoded != "" {
+				ctx, err := project.WithPrivateKey(r.Context(), encoded)
+				if err != nil {
+					writeJSON(w, http.StatusBadRequest, response{"error": err.Error()})
+					return
+				}
+				r = r.WithContext(ctx)
+			}
+		}
 		next.ServeHTTP(w, r)
 	})
 }

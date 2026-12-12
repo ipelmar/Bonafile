@@ -1,9 +1,11 @@
 import { localAPIBase } from './apiBase';
 
+import { privateHeaders } from './privateProjects';
+
 export async function localAPI(route, body) {
   const options = body === undefined ? {} : {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...privateHeaders(body.name) },
     body: JSON.stringify(body),
   };
   const response = await fetch(`${localAPIBase()}/api/${route}`, options);

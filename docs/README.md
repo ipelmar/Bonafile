@@ -118,6 +118,28 @@ bonafile restore --discard path/to/file
 
 Local commits are not automatically published. `publish` submits the oldest unpublished commit for review. The `--amend` option combines newly staged changes with the latest unpublished commit.
 
+### Password protected projects
+
+In **New project**, select **Private project** and enter a strong shared password.
+You can also run `bonafile create --private <name> [folder]`. Share the project
+link or opaque project ID and the password with collaborators. The web app
+asks for the password when opening the project. The CLI prompts in the terminal
+and accepts `BONAFILE_PROJECT_PASSWORD` for noninteractive use. To download to a
+working directory, run `bonafile clone <opaque-project-id>`.
+
+Private project and branch IDs point to encrypted display names. Patch
+manifests, file names, contents, and commit metadata are encrypted with
+AES-256-GCM before IPFS upload. A salted Argon2id derivation turns the shared
+password into a project key. Private forks use the same password as their
+source. The chain still exposes project IDs, CIDs, branch relationships, votes,
+and activity.
+
+The browser keeps the unlocked key in memory until the tab reloads or closes.
+Working files, local patches, and exported ZIPs contain plaintext. Anyone with
+the password can keep a copy. There is no password recovery. Each file in a
+private patch can be up to 256 MiB, subject to existing limits for text patches
+and manifests. Existing public histories stay public.
+
 ### Branch and review workflow
 
 ```sh

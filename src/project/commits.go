@@ -48,7 +48,7 @@ func (s *Service) PublishCommit(ctx context.Context, name, id string, chain []st
 	if commit.CID != "" {
 		return commit.CID, nil
 	}
-	cid, err := s.store.AddDirectory(ctx, filepath.Join(dir, "changes", commit.ID))
+	cid, err := s.publishPatch(ctx, filepath.Join(dir, "changes", commit.ID), name, d.Changes)
 	if err != nil {
 		return "", err
 	}

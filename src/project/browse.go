@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"time"
+	"unicode/utf8"
 
 	"github.com/ipelmar/bonafile/src/patch"
 )
@@ -49,6 +51,16 @@ func (s *Service) File(ctx context.Context, name string, changes []string) (stri
 		text, err := h.Text(ctx, file)
 		return text, true, err
 	}
+	if _, private := privateKeyFrom(ctx); private {
+		var data bytes.Buffer
+		if err := h.Write(ctx, name, file, &data); err != nil {
+			return "", false, err
+		}
+		if utf8.Valid(data.Bytes()) && bytes.IndexByte(data.Bytes(), 0) < 0 {
+			return data.String(), true, nil
+		}
+		return "", false, errors.New("use Bonafile file preview or download for private binary files")
+	}
 	cid, err := h.BinaryCID(ctx, file)
 	return cid, false, err
 }
@@ -85,7 +97,7 @@ func (s *Service) PatchInfo(ctx context.Context, cid string) (PatchInfo, error) 
 	if err != nil {
 		return PatchInfo{}, err
 	}
-	if _, exists := links["proposal.json"]; !exists {
+	if links["proposal.json"] == "" {
 		return PatchInfo{}, nil
 	}
 	content, err := patch.Read(ctx, s.store, cid, "proposal.json", 64<<10)

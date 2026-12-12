@@ -387,8 +387,9 @@ func (transport handlerTransport) RoundTrip(r *http.Request) (*http.Response, er
 }
 
 type testKubo struct {
-	mu      sync.Mutex
-	objects map[string]map[string][]byte
+	mu       sync.Mutex
+	objects  map[string]map[string][]byte
+	useCIDv0 bool
 }
 
 func (k *testKubo) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -437,6 +438,14 @@ func (k *testKubo) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		cid := hex.EncodeToString(digest.Sum(nil))
+		if k.useCIDv0 {
+			// The test double models Kubo's CIDv0 shape. It is not a CID encoder.
+			const alphabet = "abcdefghijkmnopq"
+			encoded := strings.Map(func(r rune) rune {
+				return rune(alphabet[strings.IndexRune("0123456789abcdef", r)])
+			}, cid[:44])
+			cid = "Qm" + encoded
+		}
 		k.objects[cid] = files
 		_ = encoder.Encode(map[string]string{"Hash": cid})
 	case "/api/v0/cat", "/api/v0/ls":

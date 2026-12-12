@@ -1,6 +1,7 @@
+import { rememberPrivateProject } from '../utils/privateProjects';
 import { localAPI } from '../utils/localAPI';
 import { PixelPanel, PixelButton } from '../components/PixelUI';
-import React, {useState} from 'react';
+import React, {useRef, useState} from 'react';
 import { useWallet } from '../utils/WalletContext';
 import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
@@ -24,6 +25,9 @@ const CreateNewProject = () => {
     const [error, setError] = useState('')
     const [authorizationRequired, setAuthorizationRequired] = useState(false);
     const navigate = useNavigate()
+    const [isPrivate, setPrivate] = useState(false);
+    const [password, setPassword] = useState('');
+    const prepared = useRef(null);
 
 
     const createProjectFunction = async () => {
@@ -42,16 +46,25 @@ const CreateNewProject = () => {
         setLoad(true);
         try {
             await checkTransactionAccount();
-            const { ipfsCID } = await localAPI('upload', { path, name });
-            const transaction = await contract.createProject(ipfsCID, name);
+            if (!prepared.current || !isPrivate) {
+                prepared.current = await localAPI('upload', isPrivate ? { path, name, private: true, password } : { path, name });
+            }
+            const { ipfsCID, name: storedName } = prepared.current;
+            const projectID = storedName || name;
+            const transaction = await contract.createProject(ipfsCID, projectID);
             await transaction.wait();
+            if (storedName) {
+                const { key, label } = await localAPI('unlock_project', { name: projectID, password });
+                rememberPrivateProject(projectID, key, label);
+                setPassword('');
+            }
             let seedingWarning = '';
             try {
-                await localAPI('seed_project', { name });
+                await localAPI('seed_project', { name: projectID });
             } catch (seedError) {
                 seedingWarning = seedError.message || 'Automatic local seeding failed.';
             }
-            navigate(`/project/${encodeURIComponent(name)}`, {
+            navigate(`/project/${encodeURIComponent(projectID)}`, {
                 state: seedingWarning ? { seedingWarning } : undefined,
             });
         } catch (error) {
@@ -107,7 +120,14 @@ const CreateNewProject = () => {
                     <p>Choose a short name people can recognize.</p>
                     <input autoFocus value={name} onChange={event => setName(event.target.value)}
                         type='text' className='newProjectInput' placeholder='Project name' maxLength={60} />
-                    <PixelButton primary className='create-step-button' disabled={name.trim().length <= 3} onClick={nextStep}>
+                    <label><input type='checkbox' checked={isPrivate} onChange={event => setPrivate(event.target.checked)} /> Private project</label>
+                    {isPrivate && <label className='pixel-dialog-form'>
+                        <span>Project password</span>
+                        <input type='password' autoComplete='new-password' minLength={12} maxLength={1024}
+                            value={password} onChange={event => setPassword(event.target.value)} />
+                        <small>Use a strong password of at least 12 characters. Anyone with it can read the project.</small>
+                    </label>}
+                    <PixelButton primary className='create-step-button' disabled={name.trim().length <= 3 || (isPrivate && password.length < 12)} onClick={nextStep}>
                         Continue <PixelIcon name='next' size={17} />
                     </PixelButton>
                 </motion.section>
@@ -125,10 +145,10 @@ const CreateNewProject = () => {
                     </div>
                 ) : (
                     <>
-                        <input autoFocus value={path} onChange={event => setPath(event.target.value)}
-                            placeholder='/home/you/project' type='text' className='newProjectInput' />
+                        <input autoFocus value={path} onChange={event => { prepared.current = null; setPath(event.target.value); }}
+                            disabled={load || (isPrivate && Boolean(prepared.current))} placeholder='/home/you/project' type='text' className='newProjectInput' />
                         <div className='create-step-actions'>
-                            <PixelButton onClick={() => setStep(2)}>Back</PixelButton>
+                            <PixelButton disabled={load || (isPrivate && Boolean(prepared.current))} onClick={() => setStep(2)}>Back</PixelButton>
                             <PixelButton primary disabled={load || path.trim().length <= 3} onClick={createProjectFunction}>
                                 {load ? <span className='greenSpinner' id='loaderGreen' /> : <>Create project <PixelIcon name='next' size={17} /></>}
                             </PixelButton>
