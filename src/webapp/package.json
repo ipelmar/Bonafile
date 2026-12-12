@@ -24,7 +24,7 @@
     "react-scroll": "^1.9.0",
     "react-syntax-highlighter": "^16.1.2",
     "web-vitals": "^6.2.3",
-    "web3-avatar": "^1.0.4"
+    "web3-avatar": "^1.0.5"
   },
   "scripts": {
     "start": "react-scripts start",
