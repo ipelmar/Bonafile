@@ -53,7 +53,7 @@
 .create-project-summary small { margin-left: auto; color: var(--brown-bright-text); }
 .create-path-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.55rem; }
 .create-project-form .create-step-actions { border-top: 1px solid #796b5855; padding-top: 0.75rem; }
-.create-project-form .create-step-actions-left { justify-content: flex-start; }
+.create-step-actions .create-back-button { margin-inline-end: auto; }
 .create-project-feedback { display: grid; justify-items: start; gap: 0.4rem; padding: 0.6rem 0.75rem; border-left: 2px solid #d98980; background: #d989800c; }
 .create-project-feedback p { margin: 0; color: #e4a39b; overflow-wrap: anywhere; }
 @media (max-width: 480px) {
