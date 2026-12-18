@@ -154,8 +154,8 @@ password into a project key. Private forks use the same password as their
 source. The chain still exposes project IDs, CIDs, branch relationships, votes,
 and activity.
 
-The browser keeps the unlocked key in memory until the tab reloads or closes.
-Use **Lock** in the project navigation to discard that key and bring back the password prompt.
+The browser saves the derived project key in the tab's session storage so the project stays unlocked when you refresh.
+Use **Lock** in the project navigation to clear that saved key and bring back the password prompt.
 Working files, local patches, and exported ZIPs contain plaintext. Anyone with
 the password can keep a copy. There is no password recovery. Each file in a
 private patch can be up to 256 MiB, subject to existing limits for text patches

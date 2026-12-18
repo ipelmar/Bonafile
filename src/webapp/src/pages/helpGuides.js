@@ -24,7 +24,7 @@ export const guides = [
     intro: 'Choose Private during setup. The shared password protects project and branch names, files, and commit metadata on IPFS.',
     points: [
       ['Share and unlock', 'Send the project link and share the password separately. Anyone with the password can unlock it.'],
-      ['Lock again', 'Press Lock or reload the tab to clear the key. A lost password cannot be recovered.'],
+      ['Lock again', 'The project stays unlocked when you refresh the tab. Press Lock to clear the saved key. A lost password cannot be recovered.'],
       ['What stays visible', 'IDs and activity stay public. Local checkouts and ZIPs contain decrypted files.'],
     ],
   },
