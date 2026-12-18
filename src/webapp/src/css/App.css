@@ -1760,25 +1760,6 @@ input[type=number]::-webkit-outer-spin-button {
 }
 /* projectPage */
 
-/* learn */
-.centerLearn {
-  display: flex;
-  justify-content: center;
-}
-
-.titleLearn {
-  font-size: 60px;
-  color: #ffe6cd;
-  text-shadow: 0px 5px #5f370f;
-}
-
-.gridExplains {
-  display: grid;
-  grid-template-columns: repeat(3, 35vh);
-  grid-gap: 50px;
-}
-/* learn */
-
 .centerButtonConflict {
   display: flex;
   justify-content: center;

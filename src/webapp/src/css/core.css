@@ -50,8 +50,7 @@ button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px soli
 .pixel-dialog-form input,
 .pixel-dialog-form textarea,
 .home-account,
-.home-create-button,
-.connectWalletLandingPage {
+.home-create-button {
   box-sizing: border-box;
   min-height: 2.65rem;
   height: 2.65rem;
@@ -82,12 +81,10 @@ button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px soli
   box-shadow: inset 0 1px #ffffff08;
 }
 .worktree-panel textarea, .pixel-dialog-form textarea { height: auto; min-height: 6rem; }
-.home-account, .home-create-button, .connectWalletLandingPage { padding: 0.45rem 0.8rem; }
+.home-account, .home-create-button { padding: 0.45rem 0.8rem; }
 .home-account { height: auto; min-height: 3.1rem; }
 .home-create-button { box-shadow: 2px 3px 0 #101311; }
 .home-create-button:hover { transform: translateY(-1px); }
-.connectWalletLandingPage { box-shadow: 2px 3px 0 #101311; }
-.connectWalletLandingPage:hover { box-shadow: 2px 3px 0 #101311; }
 .review-columns > .worktree-list + .worktree-list { border: 0; padding-left: 0; }
 
 .pixel-icon { display: inline-block; flex: 0 0 auto; vertical-align: middle; }
