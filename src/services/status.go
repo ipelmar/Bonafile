@@ -4,18 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
 	"time"
 
-	"github.com/ipelmar/bonafile/src/chain"
 	"github.com/ipelmar/bonafile/src/project"
 )
 
 const (
 	serviceStatusProbeTimeout = 1500 * time.Millisecond
 	projectPinListTimeout     = 3 * time.Second
-	chainProjectCacheTTL      = 30 * time.Second
-	chainProjectLookupTimeout = 2 * time.Second
 )
 
 func (c *Controller) Status(ctx context.Context) []Status {
@@ -67,7 +63,24 @@ func (c *Controller) Status(ctx context.Context) []Status {
 	if err != nil {
 		return statuses
 	}
-	chainNames, chainKnown := c.chainProjectNames(ctx)
+	type checkoutHistory struct {
+		name string
+		cids []string
+		err  error
+	}
+	checkouts := make([]checkoutHistory, 0, len(names))
+	available := make(map[string]struct{}, len(names))
+	// A registered checkout can seed its local history independently of the chain connection.
+	for _, name := range names {
+		cids, err := c.projects.SeedCIDs(name)
+		if errors.Is(err, project.ErrMissingCheckout) {
+			continue
+		}
+		available[name] = struct{}{}
+		checkouts = append(checkouts, checkoutHistory{name: name, cids: cids, err: err})
+	}
+	selection = c.reconcileSelections(ctx, selection, available)
+
 	pinContext, pinCancel := context.WithTimeout(ctx, projectPinListTimeout)
 	defer pinCancel()
 	var pinSet map[string]struct{}
@@ -77,67 +90,20 @@ func (c *Controller) Status(ctx context.Context) []Status {
 	}); ok && ipfsReady {
 		pinSet, pinListErr = lister.PinnedCIDs(pinContext)
 	}
-	available := make(map[string]struct{}, len(names))
-	projectCIDs := make(map[string][]string, len(names))
-	var unavailableCIDs []string
-	for _, name := range names {
-		cids, err := c.projects.SeedCIDs(name)
-		if errors.Is(err, project.ErrMissingCheckout) {
-			continue
-		}
-		if err != nil {
-			// Keep corrupt or temporarily unreadable entries visible for diagnosis.
-			available[name] = struct{}{}
-			continue
-		}
-		if chainKnown {
-			if _, exists := chainNames[name]; !exists {
-				// Keep selected or already-pinned local projects visible if this
-				// service is connected to a different deployment than the wallet.
-				selected := len(selection.Projects[name]) > 0
-				pinned, pinKnown := false, ipfsReady && pinListErr == nil
-				if pinKnown {
-					for _, cid := range cids {
-						if pinSet != nil {
-							_, pinned = pinSet[cid]
-						} else {
-							pinned, pinListErr = c.storage.IsPinned(pinContext, cid)
-							if pinListErr != nil {
-								pinKnown = false
-								break
-							}
-						}
-						if pinned {
-							break
-						}
-					}
-				}
-				if !selected && pinKnown && !pinned {
-					unavailableCIDs = append(unavailableCIDs, cids...)
-					continue
-				}
-			}
-		}
-		available[name] = struct{}{}
-		projectCIDs[name] = cids
-	}
-	selection = c.reconcileSelections(ctx, selection, available, unavailableCIDs)
-	for _, name := range names {
-		if _, ok := available[name]; !ok {
-			continue
-		}
-		cids, err := c.projects.SeedCIDs(name)
-		if err == nil {
-			cids = projectCIDs[name]
-		}
+	for _, checkout := range checkouts {
+		name, cids := checkout.name, checkout.cids
 		projectStatus := Status{Name: projectPrefix + name, Label: name}
 		selected := len(selection.Projects[name]) > 0
 		projectStatus.Running = selected && ipfsReady
 		switch {
-		case err != nil:
+		case checkout.err != nil:
 			projectStatus.Details = "could not read local history"
+		case len(cids) == 0:
+			projectStatus.Details = "no published history to seed"
 		case selected && !ipfsReady:
 			projectStatus.Details = "selected · IPFS stopped; Enter to resume seeding"
+		case !ipfsReady:
+			projectStatus.Details = "IPFS stopped · Enter to seed"
 		default:
 			pinnedCount := 0
 			pinErr := pinListErr
@@ -157,17 +123,17 @@ func (c *Controller) Status(ctx context.Context) []Status {
 					}
 				}
 			}
-			projectStatus.Running = ipfsReady && (selected || pinnedCount > 0)
+			projectStatus.Running = selected || pinnedCount == len(cids)
 			switch {
 			case pinErr != nil:
 				projectStatus.Running = selected
 				projectStatus.Details = "could not verify IPFS pins"
-			case len(cids) == 0:
-				projectStatus.Details = "no published history to seed"
 			case selected:
 				projectStatus.Details = fmt.Sprintf("selected · %d/%d commit objects pinned", pinnedCount, len(cids))
-			case pinnedCount > 0:
+			case projectStatus.Running:
 				projectStatus.Details = fmt.Sprintf("currently pinned · %d/%d commit objects", pinnedCount, len(cids))
+			case pinnedCount > 0:
+				projectStatus.Details = fmt.Sprintf("partly pinned · %d/%d commit objects; Enter to seed", pinnedCount, len(cids))
 			default:
 				projectStatus.Details = fmt.Sprintf("not selected · %d commit objects", len(cids))
 			}
@@ -177,42 +143,8 @@ func (c *Controller) Status(ctx context.Context) []Status {
 	return statuses
 }
 
-func (c *Controller) chainProjectNames(ctx context.Context) (map[string]struct{}, bool) {
-	if c.options.ChainManifest == "" {
-		return nil, false
-	}
-	c.chainMu.Lock()
-	if time.Since(c.chainAt) < chainProjectCacheTTL {
-		names, known := c.chainNames, c.chainKnown
-		c.chainMu.Unlock()
-		return names, known
-	}
-	c.chainMu.Unlock()
-
-	lookupContext, cancel := context.WithTimeout(ctx, chainProjectLookupTimeout)
-	defer cancel()
-	names, err := chain.Projects(lookupContext, c.options.ChainManifest, c.options.ChainEndpoint, http.DefaultClient)
-	c.chainMu.Lock()
-	defer c.chainMu.Unlock()
-	c.chainAt = time.Now()
-	c.chainKnown = err == nil
-	c.chainNames = nil
-	if err == nil {
-		c.chainNames = make(map[string]struct{}, len(names))
-		for _, name := range names {
-			c.chainNames[name] = struct{}{}
-		}
-	}
-	return c.chainNames, c.chainKnown
-}
-
-func (c *Controller) reconcileSelections(ctx context.Context, state selections, available map[string]struct{}, unavailableCIDs []string) selections {
+func (c *Controller) reconcileSelections(ctx context.Context, state selections, available map[string]struct{}) selections {
 	changed := false
-	if len(unavailableCIDs) > 0 {
-		before := len(state.Orphaned)
-		state.Orphaned = uniqueCIDs(state.Orphaned, unavailableCIDs)
-		changed = len(state.Orphaned) != before
-	}
 	for name, cids := range state.Projects {
 		if _, exists := available[name]; exists {
 			continue

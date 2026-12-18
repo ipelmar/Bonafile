@@ -79,6 +79,7 @@ export const guides = [
     intro: 'Services runs the local app. Local checkouts live on your machine. Community projects come from the connected chain.',
     points: [
       ['Clone a project', <>Run <code>bonafile clone &lt;project-id&gt;</code> for a checkout, or use Download in History for a ZIP.</>],
+      ['Seed a clone', <>Open <code>bonafile services</code> from the directory where you cloned, select the project, and press Enter. Press <strong>r</strong> to refresh an open menu.</>],
       ['Switch networks', 'Check your wallet network if shared history is missing.'],
       ['Reinstall locally', <><code>./scripts/cleanup-app.sh</code> keeps the local chain. <code>./scripts/cleanup.sh</code> also resets it.</>],
     ],

@@ -70,7 +70,7 @@ After installation, add `~/.local/bin` to `PATH` and run:
 bonafile services
 ```
 
-The interactive menu manages the Bonafile local app, the published web app, and discovered local or on-chain project histories. Select an item with the arrow keys and press Enter to toggle it. The Bonafile app serves the UI and its local API at `http://127.0.0.1:8000`; seeding web files or project history is an independent choice. Quit the menu with `q`; selected background services continue running.
+The interactive menu manages the Bonafile local app, the published web app, and histories from the local checkout registry. After `bonafile clone`, open `bonafile services` from the same directory, or press **r** to refresh an open menu that uses the same registry. Select the project and press **Enter** to start seeding its history. The Bonafile app serves the UI and its local API at `http://127.0.0.1:8000`. Quit the menu with **q** to leave the selected background services running.
 
 Press **d** on a project or the published web app for per-object pin and local root status. Use **←/→** to page through CIDs and **p** to look for IPFS providers. On a repository page, **IPFS availability → Check availability** shows the same information for its patches.
 
