@@ -209,8 +209,8 @@ const CreateNewProject = () => {
                                 {authorizationRequired && <PixelButton type='button' disabled={load} onClick={reconnect}>Reconnect wallet</PixelButton>}
                             </div>
                         )}
-                        <footer className={step === 2 ? 'create-step-actions create-step-actions-left' : 'create-step-actions'}>
-                            {step === 2 && <PixelButton type='button' disabled={load || preparedPrivateProject} onClick={() => changeStep(1)}>Back</PixelButton>}
+                        <footer className='create-step-actions'>
+                            {step === 2 && <PixelButton className='create-back-button' disabled={load || preparedPrivateProject} onClick={() => changeStep(1)}>Back</PixelButton>}
                             <PixelButton primary type='submit' disabled={step === 1 ? !readyForFolder : !readyToCreate}>
                                 {load ? <><span className='project-head-spinner' aria-hidden='true' /> Creating project…</>
                                     : <>{step === 1 ? 'Continue' : 'Create project'} <PixelIcon name='next' size={17} /></>}
