@@ -21,6 +21,10 @@ export function rememberPrivateLabel(name, label) {
   if (isUnlocked(name)) labels.set(name, label);
 }
 
+export function hasPrivateLabel(name) {
+  return labels.has(name);
+}
+
 export function privateLabel(name) {
   return labels.get(name) || (isPrivateProject(name) ? 'Private project' : name);
 }

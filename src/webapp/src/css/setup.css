@@ -82,5 +82,31 @@
 .create-step-actions #loaderGreen { display: block; flex: 0 0 1rem; transform: scale(0.23); margin: 0; }
 .create-project-shell .wallet-balance { margin-top: 0; }
 .create-project-shell .wallet-feedback { width: 100%; max-width: none; margin: 0; }
+.private-project-shell { width: min(32rem, 100%); }
+.private-project-shell .create-project-header, .private-project-panel { box-sizing: border-box; }
+.box-new-project.private-project-panel { gap: 1rem; padding: clamp(0.85rem, 4vw, 1.35rem); }
+.private-project-heading { display: flex; align-items: start; gap: 0.75rem; }
+.private-project-heading p { margin: 0.35rem 0 0; }
+.private-project-icon {
+  display: grid;
+  flex: 0 0 2.6rem;
+  height: 2.6rem;
+  place-items: center;
+  border: 1px solid #796b58;
+  border-radius: var(--radius-card);
+  color: var(--ui-accent);
+  background: #191e1b;
+}
+.box-new-project .private-project-error {
+  margin: 0;
+  padding: 0.55rem 0.7rem;
+  border-left: 2px solid #d98980;
+  color: #e4a39b;
+  background: #d989800c;
+  overflow-wrap: anywhere;
+}
+.private-project-id { padding-top: 0.75rem; border-top: 1px solid #796b5855; color: var(--brown-bright-text); font-size: 0.8rem; }
+.private-project-id summary { width: fit-content; cursor: pointer; }
+.private-project-id code { display: block; margin-top: 0.45rem; overflow-wrap: anywhere; }
 .route-transition { min-height: 100vh; }
 

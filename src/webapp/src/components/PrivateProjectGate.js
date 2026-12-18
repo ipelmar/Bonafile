@@ -1,9 +1,12 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { PixelButton, pixelMotion, PixelPanel } from './PixelUI';
+import { EntranceBox, PixelButton, pixelMotion } from './PixelUI';
+import PixelIcon from './PixelIcon';
+import HelpButton from './HelpButton';
+import HomeSvg from '../assets/home.svg';
 import { localAPI } from '../utils/localAPI';
-import { forgetPrivateProject, isPrivateProject, isUnlocked, rememberPrivateLabel, rememberPrivateProject } from '../utils/privateProjects';
+import { forgetPrivateProject, hasPrivateLabel, isPrivateProject, isUnlocked, rememberPrivateLabel, rememberPrivateProject } from '../utils/privateProjects';
 
 const LockProjectContext = createContext(null);
 
@@ -26,21 +29,25 @@ export default function PrivateProjectGate({ children }) {
 }
 
 function PrivateProject({ name, children }) {
-  const [ready, setReady] = useState(false);
+  const [access, setAccess] = useState(() => {
+    if (!isUnlocked(name)) return 'locked';
+    return hasPrivateLabel(name) ? 'unlocked' : 'loading-label';
+  });
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => {
-    if (!isUnlocked(name)) return;
+    if (access !== 'loading-label') return;
     let active = true;
-    setBusy(true);
     localAPI('private_label', { name }).then(({ label }) => {
-      if (!active) return;
-      rememberPrivateLabel(name, label);
-      setReady(true);
-    }).catch(() => {}).finally(() => { if (active) setBusy(false); });
+      if (active) rememberPrivateLabel(name, label);
+    }).catch(() => {
+      // The encrypted label can be temporarily unavailable while the key is still valid.
+    }).finally(() => {
+      if (active) setAccess(isUnlocked(name) ? 'unlocked' : 'locked');
+    });
     return () => { active = false; };
-  }, [name]);
+  }, [access, name]);
 
   async function unlock(event) {
     event.preventDefault();
@@ -50,7 +57,7 @@ function PrivateProject({ name, children }) {
       const { key, label } = await localAPI('unlock_project', { name, password });
       rememberPrivateProject(name, key, label);
       setPassword('');
-      setReady(true);
+      setAccess('unlocked');
     } catch (error) {
       setError(error.message);
     } finally {
@@ -58,35 +65,55 @@ function PrivateProject({ name, children }) {
     }
   }
 
-  if (ready) return (
+  if (access === 'unlocked') return (
     <LockProjectContext.Provider value={() => {
       forgetPrivateProject(name);
       setPassword('');
       setError('');
-      setReady(false);
+      setAccess('locked');
     }}>
       {children}
     </LockProjectContext.Provider>
   );
   return (
     <div className='background create-project-background'>
-      <main className='create-project-shell'>
-        <Link to='/'>Home</Link>
-        <PixelPanel>
-          <h1>Private project</h1>
-          <code>{name}</code>
-          <p>Enter the project password to view its files and history.</p>
-          <form className='pixel-dialog-form' onSubmit={unlock}>
+      <main className='create-project-shell private-project-shell'>
+        <header className='create-project-header'>
+          <Link to='/' className='create-home-button' aria-label='Home'>
+            <img className='HomeButton' src={HomeSvg} alt='' />
+          </Link>
+          <div><PixelIcon name='project' size={23} /><strong>Bonafile</strong></div>
+          <HelpButton />
+        </header>
+        <EntranceBox className='box-new-project private-project-panel' aria-labelledby='private-project-heading'>
+          <header className='private-project-heading'>
+            <span className='private-project-icon'><PixelIcon name='lock' size={23} /></span>
+            <div>
+              <h1 id='private-project-heading'>Private project</h1>
+              {access === 'locked' && <p>Enter the project password to view its files and history.</p>}
+            </div>
+          </header>
+          {access === 'loading-label' ? (
+            <p role='status'>Opening project…</p>
+          ) : <form className='pixel-dialog-form' onSubmit={unlock}>
             <label><span>Project password</span>
-              <input type='password' autoFocus autoComplete='current-password' maxLength={1024}
+              <input className='newProjectInput' type='password' autoFocus autoComplete='current-password' maxLength={1024}
+                aria-invalid={error ? true : undefined} aria-describedby={error ? 'private-project-error' : undefined}
                 value={password} onChange={event => setPassword(event.target.value)} required />
             </label>
-            {error && <p role='alert' className='worktree-unstaged'>{error}</p>}
-            <PixelButton primary type='submit' disabled={busy || !password}>
-              {busy ? 'Unlocking…' : 'Unlock project'}
-            </PixelButton>
-          </form>
-        </PixelPanel>
+            {error && <p id='private-project-error' role='alert' className='private-project-error'>{error}</p>}
+            <footer className='create-folder-actions'>
+              <PixelButton primary type='submit' disabled={busy || !password}>
+                {busy ? <span className='project-head-spinner' aria-hidden='true' /> : <PixelIcon name='lock' size={16} />}
+                {busy ? 'Unlocking…' : 'Unlock project'}
+              </PixelButton>
+            </footer>
+          </form>}
+          <details className='private-project-id'>
+            <summary>Project ID</summary>
+            <code>{name}</code>
+          </details>
+        </EntranceBox>
       </main>
     </div>
   );
