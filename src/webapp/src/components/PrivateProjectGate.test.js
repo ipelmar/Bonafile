@@ -2,7 +2,8 @@ import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { vi } from 'vitest';
-import PrivateProjectGate from './PrivateProjectGate';
+import PrivateProjectGate, { PrivateProjectLock } from './PrivateProjectGate';
+import { isUnlocked, privateLabel } from '../utils/privateProjects';
 import { localAPI } from '../utils/localAPI';
 
 vi.mock('../utils/localAPI');
@@ -15,7 +16,7 @@ test('holds private project content behind its password prompt', async () => {
     <MemoryRouter initialEntries={['/project/' + name]}>
       <Routes>
         <Route path='/project/:projectName' element={
-          <PrivateProjectGate><h1>Project contents</h1></PrivateProjectGate>
+          <PrivateProjectGate><h1>Project contents</h1><PrivateProjectLock /></PrivateProjectGate>
         } />
       </Routes>
     </MemoryRouter>,
@@ -31,4 +32,10 @@ test('holds private project content behind its password prompt', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Unlock project' }));
   expect(await screen.findByText('Project contents')).toBeTruthy();
   expect(localAPI).toHaveBeenLastCalledWith('unlock_project', { name, password: 'correct password' });
+  expect(isUnlocked(name)).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: 'Lock project' }));
+  expect(isUnlocked(name)).toBe(false);
+  expect(privateLabel(name)).toBe('Private project');
+  expect(screen.queryByText('Project contents')).toBeNull();
+  expect(screen.getByLabelText('Project password').value).toBe('');
 });

@@ -66,6 +66,8 @@ func needsWalletSigner(args []string) bool {
 	switch args[0] {
 	case "create", "publish", "vote", "merge":
 		return true
+	case "rebase":
+		return len(args) > 1 && args[1] == "--publish"
 	case "branch":
 		return len(args) > 1 && (args[1] == "create" || args[1] == "fork")
 	case "distribution":

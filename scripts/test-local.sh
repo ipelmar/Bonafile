@@ -39,7 +39,7 @@ if ! rpc_ready; then
   echo "Starting local Hardhat blockchain at $RPC_URL..."
   (
     cd "$CONTRACTS"
-    BONAFILE_MANAGED_PROCESS=local-chain nohup npx hardhat node --hostname 127.0.0.1 --port "$PORT" >>"$LOG" 2>&1 </dev/null &
+    BONAFILE_MANAGED_PROCESS=local-chain nohup "$CONTRACTS/node_modules/.bin/hardhat" node --hostname 127.0.0.1 --port "$PORT" >>"$LOG" 2>&1 </dev/null &
     echo $! >"$PID_FILE"
   )
   ready=false

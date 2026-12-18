@@ -35,7 +35,7 @@ func (s *Service) PublishCommit(ctx context.Context, name, id string, chain []st
 	if err != nil {
 		return "", err
 	}
-	if err := requireActiveCheckout(d); err != nil {
+	if err := requireWritable(d); err != nil {
 		return "", err
 	}
 	if !slices.Equal(d.Changes, chain) {
@@ -69,6 +69,9 @@ func (s *Service) ConfirmCommit(name, id, cid string) error {
 	if err != nil {
 		return err
 	}
+	if err := requireWritable(d); err != nil {
+		return err
+	}
 	if len(d.Commits) == 0 || d.Commits[0].ID != id || cid == "" || d.Commits[0].CID != cid {
 		return errors.New("local commit does not match the uploaded patch")
 	}
@@ -86,6 +89,9 @@ func (s *Service) ResetLocal(name string) error {
 	defer unlock()
 	d, err := readDetails(dir)
 	if err != nil {
+		return err
+	}
+	if err := requireWritable(d); err != nil {
 		return err
 	}
 	old := d.Index

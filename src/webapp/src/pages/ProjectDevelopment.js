@@ -19,6 +19,7 @@ import useTokenDistribution from '../hooks/useTokenDistribution';
 import "../css/spinnerWhite.css";
 import AddressAvatar from '../components/AddressAvatar';
 import useLiveUpdates from '../hooks/useLiveUpdates';
+import { PrivateProjectLock } from '../components/PrivateProjectGate';
 import HelpButton from '../components/HelpButton';
 import PixelIcon from '../components/PixelIcon';
 import { pixelMotion } from '../components/PixelUI';
@@ -68,13 +69,24 @@ function ProjectDevelopment() {
 
 
   async function openModalUpdate() {
+    setModalUpdateOpen(true);
+    setProjectState({ loading: true, error: '' });
     try {
-      const changes = await contract.getChangesOrProposals(projectName, true);
+      const [changes, worktree] = await Promise.all([
+        contract.getChangesOrProposals(projectName, true),
+        localAPI('worktree_status', { name: projectName }),
+      ]);
       const data = await localAPI('search_conflicts', { name: projectName, changes });
       const { files, folders } = data.conflicts;
       setProjectState({
         state: data.message,
         changes,
+        localCommits: worktree.status?.commits || [],
+        stagedCount: worktree.status?.staged?.length || 0,
+        unstagedCount: worktree.status?.unstaged?.length || 0,
+        incomingCount: Math.max(0, changes.length - (worktree.status?.changes?.length || 0)),
+        aheadCount: Math.max(0, (worktree.status?.commits || []).filter(commit => !commit.submitted).length),
+        tracked: worktree.tracked,
         conflicts: {
           files: Object.fromEntries(Object.entries(files).map(([folder, names]) =>
             [folder, names.map(filename => ({ filename, action: -1 }))])),
@@ -86,7 +98,6 @@ function ProjectDevelopment() {
       setProjectState({ error: error.message });
     }
 
-    setModalUpdateOpen(true);
   }
 
   function chooseResolution(folder, index, action) {
@@ -186,6 +197,53 @@ function ProjectDevelopment() {
     await getMyChanges()
   }
 
+  async function syncProject() {
+    const accepted = await contract.getChangesOrProposals(projectName, true);
+    const status = await localAPI('worktree_status', { name: projectName });
+    const localCommits = status.status?.commits || [];
+    const next = localCommits.find(commit => !commit.submitted && !commit.cid);
+    if (next) {
+      const { ipfsCID } = await localAPI('publish_commit', {
+        name: projectName, commit_id: next.id, changes: accepted,
+      });
+      const pending = await contract.getChangesOrProposals(projectName, false);
+      if (!pending.includes(ipfsCID) && !accepted.includes(ipfsCID)) {
+        if (typeof contract.proposeBranchCommit === 'function') {
+          const mayPropose = projectName.includes('@')
+            ? (await contract.branchMaintainer(projectName)).toLowerCase() === account?.toLowerCase()
+            : Number(await contract.getBalance(account, projectName)) > 0;
+          if (!mayPropose) throw new Error('You need commit proposal permission for this branch.');
+          const { historyHash } = await import('../utils/historyHash');
+          const tx = await contract.proposeBranchCommit(projectName, ipfsCID, historyHash(accepted));
+          await tx.wait();
+        } else {
+          const tx = await contract.uploadChangeProposal(ipfsCID, projectName);
+          await tx.wait();
+        }
+      }
+      await localAPI('confirm_commit', { name: projectName, commit_id: next.id, patch: ipfsCID });
+    }
+    const latest = await contract.getChangesOrProposals(projectName, true);
+    const { files, folders } = (await localAPI('search_conflicts', { name: projectName, changes: latest })).conflicts;
+    const conflictCount = folders.length + Object.values(files).flat().length;
+    if (conflictCount > 0) {
+      setProjectState(previous => ({
+        ...previous, changes: latest,
+        conflicts: {
+          files: Object.fromEntries(Object.entries(files).map(([folder, names]) =>
+            [folder, names.map(filename => ({ filename, action: -1 }))])),
+          folders: folders.map(foldername => ({ foldername, action: -1 })),
+        }, error: '', syncMessage: next ? 'Commit sent for review. Resolve incoming file conflicts below.' : 'Resolve incoming file conflicts below.',
+      }));
+    } else {
+      await localAPI('update_project', { name: projectName, changes: latest });
+      setProjectState(previous => ({ ...previous, state: 354, changes: latest, conflicts: null,
+        error: '', syncMessage: next ? 'Commit sent for review. Incoming changes applied.' : 'Incoming changes applied.' }));
+      setWorktreeRevision(value => value + 1);
+    }
+    setReviewRevision(value => value + 1);
+  }
+
   async function updateProject() {
     try {
       await localAPI('update_project', { name: projectName, changes: projectState.changes, conflicts: projectState.conflicts });
@@ -263,6 +321,7 @@ function ProjectDevelopment() {
           onClose={closeModalUpdate}
           onChooseResolution={chooseResolution}
           onUpdate={updateProject}
+          onSync={syncProject}
         />
 
         <div className='DistributionAndDev review-workspace'>
@@ -284,7 +343,7 @@ function ProjectDevelopment() {
                 {projectState.state !== 353 ?
                 <>
                 <motion.button type='button' onClick={openModalUpdate} whileTap={{scale: 0.97}} whileHover={{y: -2}} transition={pixelMotion} className='projectHeader toTheEnd changesButton'>
-                    <h1><PixelIcon name='folder' size={19} /> Update</h1>
+                    <h1><PixelIcon name='sync' size={19} /> Sync</h1>
                 </motion.button>
 
                 {!reviewWorkflow && <motion.button type='button' onClick={openModal} whileTap={{scale: 0.97}} whileHover={{y: -2}} transition={pixelMotion} className='projectHeader toTheEnd changesButton'>
@@ -300,11 +359,12 @@ function ProjectDevelopment() {
                   className='projectHeader development-account-button'>
                   <AddressAvatar address={account} size={32} />
                 </motion.button>}
+                <PrivateProjectLock />
                 <HelpButton className='projectHeader' />
             </div>
 
             <WorktreePanel
-              key={`${encodeURIComponent(projectName)}:${worktreeRevision}`}
+              refreshKey={worktreeRevision}
               name={projectName}
               contract={contract}
               onPublish={reviewWorkflow ? () => setReviewRevision(current => current + 1) : getChangeProposals}

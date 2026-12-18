@@ -1,8 +1,22 @@
-import React, { useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { PixelButton, PixelPanel } from './PixelUI';
+import { motion } from 'framer-motion';
+import { PixelButton, pixelMotion, PixelPanel } from './PixelUI';
 import { localAPI } from '../utils/localAPI';
-import { isPrivateProject, isUnlocked, rememberPrivateLabel, rememberPrivateProject } from '../utils/privateProjects';
+import { forgetPrivateProject, isPrivateProject, isUnlocked, rememberPrivateLabel, rememberPrivateProject } from '../utils/privateProjects';
+
+const LockProjectContext = createContext(null);
+
+export function PrivateProjectLock() {
+  const lock = useContext(LockProjectContext);
+  return lock && (
+    <motion.button type='button' className='projectHeader changesButton'
+      aria-label='Lock project' onClick={lock}
+      whileTap={{ scale: 0.97 }} whileHover={{ y: -2 }} transition={pixelMotion}>
+      <h1>Lock</h1>
+    </motion.button>
+  );
+}
 
 export default function PrivateProjectGate({ children }) {
   const { projectName } = useParams();
@@ -44,7 +58,16 @@ function PrivateProject({ name, children }) {
     }
   }
 
-  if (ready) return children;
+  if (ready) return (
+    <LockProjectContext.Provider value={() => {
+      forgetPrivateProject(name);
+      setPassword('');
+      setError('');
+      setReady(false);
+    }}>
+      {children}
+    </LockProjectContext.Provider>
+  );
   return (
     <div className='background create-project-background'>
       <main className='create-project-shell'>

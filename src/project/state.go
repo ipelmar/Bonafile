@@ -15,6 +15,8 @@ import (
 )
 
 type details struct {
+	Rebase  *rebaseState  `json:"rebase,omitempty"`
+	Reflog  []Revision    `json:"reflog,omitempty"`
 	Name    string        `json:"project-name"`
 	Path    string        `json:"project-path"`
 	Changes []string      `json:"project-changes"`
@@ -104,6 +106,13 @@ func writeDetails(dir string, d details) error {
 	return writeStateFile(dir, "project_details.json", d)
 }
 
+func requireWritable(d details) error {
+	if d.Rebase != nil {
+		return errors.New("rebase in progress; use bonafile rebase --status, --continue or --abort")
+	}
+	return requireActiveCheckout(d)
+}
+
 func requireActiveCheckout(d details) error {
 	data, err := os.ReadFile(filepath.Join(d.Path, ".patches", "HEAD.json"))
 	if errors.Is(err, fs.ErrNotExist) {
@@ -187,6 +196,12 @@ func (s *Service) SeedCIDs(name string) ([]string, error) {
 		}
 		seen[cid] = struct{}{}
 		result = append(result, cid)
+	}
+	if r := details.Rebase; r != nil {
+		for _, cid := range r.Original.Changes {
+			appendCID(cid)
+		}
+		appendCID(r.Proposal)
 	}
 	if IsPrivate(details.Name) {
 		root, branch, _ := strings.Cut(details.Name, "@")

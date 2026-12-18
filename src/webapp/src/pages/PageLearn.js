@@ -4,11 +4,11 @@ import { animate, useScroll, motion } from "framer-motion";
 const PageLearn = ({scroll}) => {
   const animControls = scroll;
 
-  useScroll().scrollYProgress.on("change", (yProgress) => {
+  const { scrollYProgress } = useScroll();
+  useEffect(() => scrollYProgress.on("change", (yProgress) => {
     if (!animControls.current) return;
     animControls.current.time = yProgress * animControls.current.duration;
-
-  });
+  }), [scrollYProgress, animControls]);
 
   useEffect(() => {
     animControls.current = animate([

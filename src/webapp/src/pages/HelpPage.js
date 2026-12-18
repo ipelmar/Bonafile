@@ -1,40 +1,15 @@
+import { EntranceBox } from '../components/PixelUI';
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import PixelIcon from '../components/PixelIcon';
 
-const guides = [
-  {
-    icon: 'folder', title: 'Local changes', size: 'help-card-wide',
-    points: [
-      ['Unstaged', 'Select files and stage them.'],
-      ['Staged', 'Commit selected files, or add them to your last commit.'],
-      ['Publish', 'Request review to add a local commit to shared history.'],
-    ],
-  },
-  {
-    icon: 'branch', title: 'Branches',
-    points: [
-      ['Checkout', 'Switches branch and updates the files in your project folder.'],
-      ['Branch', 'Creates a branch in the same repository.'],
-      ['Fork', 'Creates a separate project from the current snapshot.'],
-    ],
-  },
-  {
-    icon: 'merge', title: 'Reviews',
-    points: [
-      ['Vote', 'Any voting-power holder can approve a commit or merge.'],
-      ['Weight', 'Your voting power determines your vote weight and is not spent.'],
-      ['Acceptance', 'A majority of voting power accepts the review automatically.'],
-    ],
-  },
-  {
-    icon: 'team', title: 'Voting power',
-    points: [
-      ['Distribution', 'Contributors allocate voting power through project distribution rounds.'],
-      ['Claim', 'Claim tokens assigned to you when a distribution is available.'],
-    ],
-  },
-];
+import { guides } from './helpGuides';
+
+function openTopic(id) {
+  const topic = document.getElementById(id);
+  topic?.focus({ preventScroll: true });
+  topic?.scrollIntoView({ block: 'start' });
+}
 
 export default function HelpPage() {
   const navigate = useNavigate();
@@ -48,16 +23,25 @@ export default function HelpPage() {
           <div className='help-title'><PixelIcon name='sparkle' size={22} /><h1>Help</h1></div>
           <span />
         </header>
-        <section className='help-grid' aria-label='Bonafile guides'>
+        <nav className='help-topics' aria-label='Help topics'>
           {guides.map(guide => (
-            <article className={`help-card ${guide.size || ''}`} key={guide.title}>
-              <h2><PixelIcon name={guide.icon} size={20} />{guide.title}</h2>
+            <button key={guide.id} type='button' onClick={() => openTopic(guide.id)}>
+              {guide.title}
+            </button>
+          ))}
+        </nav>
+        <section className='help-grid' aria-label='Bonafile guides'>
+          {guides.map((guide, index) => (
+            <EntranceBox as='article' order={Math.min(index, 5)} id={guide.id} tabIndex={-1}
+              aria-labelledby={`${guide.id}-title`} className={`help-card${guide.wide ? ' help-card-wide' : ''}`} key={guide.id}>
+              <h2 id={`${guide.id}-title`}><PixelIcon name={guide.icon} size={20} />{guide.title}</h2>
+              <p className='help-intro'>{guide.intro}</p>
               <dl>
                 {guide.points.map(([term, description]) => (
                   <div key={term}><dt>{term}</dt><dd>{description}</dd></div>
                 ))}
               </dl>
-            </article>
+            </EntranceBox>
           ))}
         </section>
       </main>

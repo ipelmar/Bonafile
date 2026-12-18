@@ -1,3 +1,4 @@
+import { EntranceBox } from './PixelUI';
 import React from 'react';
 import PixelIcon from './PixelIcon';
 
@@ -45,7 +46,7 @@ export default function LocalVersionPanel({ loading, tracked, repositoryChanges 
   }
 
   return (
-    <section className='project-local-version' aria-label='Local version'>
+    <EntranceBox order={4} className='project-local-version' aria-label='Local version'>
       <header className='project-version-heading'>
         <span className='project-card-kicker'><PixelIcon name='commit' size={18} /> Local version</span>
         <span className={`project-version-state is-${state}`}>{stateLabel}</span>
@@ -58,6 +59,6 @@ export default function LocalVersionPanel({ loading, tracked, repositoryChanges 
       ) : (
         <p className='project-local-empty'>{state === 'missing' ? 'No local checkout.' : 'No local commit found.'}</p>
       )}
-    </section>
+    </EntranceBox>
   );
 }

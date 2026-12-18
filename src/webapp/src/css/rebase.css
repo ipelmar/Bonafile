@@ -1,0 +1,71 @@
+.pixel-dialog.rebase-dialog {
+  max-width: 32rem;
+  overflow-y: auto;
+  container-type: inline-size;
+}
+
+.rebase-body {
+  grid-template-columns: minmax(0, 1fr);
+  margin-top: 0.85rem;
+  overflow-wrap: anywhere;
+  color: var(--color-text-bright);
+}
+.rebase-body select { width: 100%; text-overflow: ellipsis; }
+.rebase-target { display: grid; gap: 0.4rem; }
+.rebase-target label, .rebase-body small, .rebase-body time,
+.rebase-body [role='status'], .rebase-progress span + span {
+  color: var(--brown-bright-text);
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+.rebase-body a, .rebase-reflog summary, .rebase-commit,
+.rebase-list li, .rebase-body [role='status'] {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.rebase-body a, .rebase-body .pixel-icon, .rebase-reflog summary { color: var(--ui-accent); }
+.rebase-body a { width: fit-content; text-decoration: none; }
+.rebase-body a:hover { text-decoration: underline; }
+.rebase-reflog { padding-top: 0.8rem; border-top: 1px solid #796b5866; }
+.rebase-reflog summary { cursor: pointer; list-style: none; }
+.rebase-reflog summary::-webkit-details-marker { display: none; }
+.rebase-reflog summary::after { content: '+'; margin-left: auto; }
+.rebase-reflog[open] summary::after { content: '−'; }
+.rebase-list { margin: 0; padding: 0; max-height: 32dvh; overflow-y: auto; }
+.rebase-list li { padding: 0.55rem 0.2rem; }
+.rebase-list li + li { border-top: 1px solid #796b5855; }
+.rebase-list time { display: block; margin-top: 0.2rem; }
+.rebase-list button { margin-left: auto; }
+.rebase-progress { display: grid; grid-template-columns: 1fr auto; gap: 0.45rem; }
+.rebase-progress progress {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 0.35rem;
+  border: 0;
+  border-radius: 1rem;
+  overflow: hidden;
+  appearance: none;
+  background: #101513;
+}
+.rebase-progress progress::-webkit-progress-bar { background: #101513; }
+.rebase-progress progress::-webkit-progress-value { background: var(--ui-sage); }
+.rebase-progress progress::-moz-progress-bar { background: var(--ui-sage); }
+.rebase-body .rebase-conflict {
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr) 12rem;
+  align-items: center;
+}
+.rebase-preview-footer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+}
+.rebase-body .rebase-abort { margin-right: auto; }
+@container (max-width: 25rem) {
+  .rebase-preview-footer, .rebase-body .rebase-conflict { grid-template-columns: minmax(0, 1fr); }
+  .rebase-body .worktree-actions { display: grid; grid-template-columns: 1fr 1fr; }
+  .rebase-body .worktree-actions button { padding-inline: 0.25rem; margin: 0; }
+  .rebase-body .worktree-actions button:last-child { grid-column: 1 / -1; }
+}

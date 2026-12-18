@@ -1,4 +1,4 @@
-import { isPrivateProject, privateHeaders, privateLabel } from '../utils/privateProjects';
+import { isPrivateProject, privateHeaders, privateLabel, repositoryID } from '../utils/privateProjects';
 import { localAPI } from '../utils/localAPI';
 import { localAPIBase } from '../utils/apiBase';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -10,13 +10,15 @@ import { useNavigate } from 'react-router-dom';
 import CodeEditor from '../components/CodeEditor';
 import ProjectFiles from '../components/ProjectFiles';
 import ProjectOverview from '../components/ProjectOverview';
+import ProjectAvailability from '../components/ProjectAvailability';
 import LocalVersionPanel from '../components/LocalVersionPanel';
 import PixelIcon from '../components/PixelIcon';
-import { pixelMotion } from '../components/PixelUI';
+import { EntranceBox, pixelMotion } from '../components/PixelUI';
 import RepositoryBranches from '../components/RepositoryBranches';
 import ProjectHistoryDialog from '../components/ProjectHistoryDialog';
 import PixelDialog from '../components/PixelDialog';
 import AddressAvatar from '../components/AddressAvatar';
+import { PrivateProjectLock } from '../components/PrivateProjectGate';
 import HelpButton from '../components/HelpButton';
 import IPFSLoadingState from '../components/IPFSLoadingState';
 import { formatAddress } from '../utils/formatAddress';
@@ -49,6 +51,7 @@ const ProjectPage = () => {
     const [project, setProject] = useState({changes: [], repositoryHistory: [], repositoryChanges: [], repositoryHead: '', localStatus: null, projectName: "", state: -1, files: [], directories: [], path: ''});
     const [projectTeam, setProjectTeam] = useState({ description: '', participants: [], maintainer: '' });
     const { projectName, proposalCID, commitCID } = useParams();
+    const [ipfsHistory, setIPFSHistory] = useState(null);
     const location = useLocation();
     const [fileContent, setFileContent] = useState({content: false, fileName: ""})
     const [fileLoad, setFileLoad] = useState({ loading: false, error: '', name: '' });
@@ -71,9 +74,9 @@ const ProjectPage = () => {
       setModalOpen(false);
     };
 
-    const getChangeProcess = useCallback(async (changeCID) => {
+    const getChangeProcess = useCallback(async (changeCID, authorBranch = projectName, originalCID = changeCID) => {
       const [changeMaker, isVoted, rawVotesToRemove, rawTotalTokens, metadata] = await Promise.all([
-        contract.getChangeMaker(projectName, changeCID),
+        contract.getChangeMaker(authorBranch, originalCID),
         contract.isVoted(account, changeCID, false, projectName),
         contract.getChangeVotes(changeCID, false, projectName),
         contract.getTotalTokens(projectName),
@@ -99,6 +102,7 @@ const ProjectPage = () => {
         if (selectedIndex < 0) throw new Error('This commit is not part of the project’s accepted history.');
         visibleAccepted = accepted.slice(0, selectedIndex + 1);
       }
+      setIPFSHistory({ projectName, changes: visibleAccepted });
       let participants = [];
       let maintainer = '';
       try {
@@ -120,21 +124,39 @@ const ProjectPage = () => {
         console.error('Could not load project contributors:', error);
       }
       setProjectTeam(previous => ({ ...previous, participants, maintainer }));
-      const acceptedObjects = await Promise.all(accepted.map(getChangeProcess));
+      const acceptedObjects = await Promise.all(accepted.map(cid => getChangeProcess(cid)));
       const visibleAcceptedObjects = commitCID
         ? acceptedObjects.slice(0, visibleAccepted.length)
         : acceptedObjects;
       let changes = visibleAccepted;
       let objectsList = visibleAcceptedObjects;
+      let rebasePreview = false;
       if (proposalCID) {
-        changes = [...accepted, proposalCID];
-        objectsList = [...acceptedObjects, await getChangeProcess(proposalCID)];
+        const plan = typeof contract.getRebase === 'function'
+          ? await contract.getRebase(projectName, proposalCID) : null;
+        if (plan?.replacement?.length) {
+          rebasePreview = true;
+          changes = Array.from(plan.replacement);
+          const { source } = await contract.getReview(projectName, proposalCID, account);
+          const common = plan.original.findIndex((cid, i) => changes[i] !== cid);
+          const start = common < 0 ? plan.original.length : common;
+          const baseLength = changes.length - (plan.original.length - start);
+          objectsList = await Promise.all(changes.map((cid, i) => {
+            if (i < start) return getChangeProcess(cid);
+            if (i < baseLength) return getChangeProcess(cid, source);
+            return getChangeProcess(cid, projectName, plan.original[start + i - baseLength]);
+          }));
+        } else {
+          changes = [...accepted, proposalCID];
+          objectsList = [...acceptedObjects, await getChangeProcess(proposalCID)];
+        }
       }
       let currentProjectState = {
         state: -1,
         projectName,
         changes: objectsList,
-        repositoryHistory: visibleAcceptedObjects,
+        rebasePreview,
+        repositoryHistory: rebasePreview ? objectsList : visibleAcceptedObjects,
         repositoryChanges: visibleAccepted,
         repositoryHead: visibleAccepted.at(-1) || '',
         localStatus: null,
@@ -192,7 +214,7 @@ const ProjectPage = () => {
       setProject(currentProjectState)
       setLoading(false)
 
-  }, [commitCID, contract, getChangeProcess, projectName, proposalCID]);
+  }, [account, commitCID, contract, getChangeProcess, projectName, proposalCID]);
 
   const downloadProject = async () => {
     if (proposalCID || commitCID) throw new Error('Download the project from its main page.');
@@ -346,7 +368,7 @@ const ProjectPage = () => {
           onClose={closeModal}
           changes={project.repositoryHistory || project.changes}
           reviewWorkflow={reviewWorkflow}
-          onPreview={previewCommit}
+          onPreview={project.rebasePreview ? null : previewCommit}
           onVoteRemoval={voteToChangeRemoval}
           onAcceptRemoval={acceptChangeRemoval}
           onOpenAuthor={address => navigate(`/${address}`)}
@@ -439,6 +461,7 @@ const ProjectPage = () => {
               <AddressAvatar address={account} size={36} />
             </div>
           </motion.button>
+          <PrivateProjectLock />
           <HelpButton className='projectHeader' />
 
         </div>
@@ -450,7 +473,7 @@ const ProjectPage = () => {
         )}
 
         <div className='project-content-layout'>
-        <div className={`${getClassFoldersOrText()} project-file-panel`}>
+        <EntranceBox as="div" className={`${getClassFoldersOrText()} project-file-panel`}>
         {!loading ?
         loadError ? <IPFSLoadingState error={loadError} onRetry={() => getProjectDetails().catch(error => {
           setLoadError(error.message || 'Could not retrieve project data.');
@@ -458,7 +481,7 @@ const ProjectPage = () => {
         })} /> :
         <motion.div className='project-files-enter'
           initial={reduceMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
-          transition={reduceMotion ? { duration: 0 } : { duration: 0.22, ease: 'easeOut' }}>
+          transition={reduceMotion ? { duration: 0 } : { duration: 0.44, ease: [0.25, 0.1, 0.25, 1] }}>
           <ProjectFiles
             files={project.files}
             directories={project.directories}
@@ -469,9 +492,12 @@ const ProjectPage = () => {
           />
         </motion.div>
 
-        : <IPFSLoadingState />} </div>
+        : <IPFSLoadingState />} </EntranceBox>
 
-        <aside className='project-sidebar'>
+        <aside className='project-sidebar' aria-busy={loading}>
+        {project.rebasePreview && <div className='worktree-panel' role='status'>
+          Rebase preview · {project.changes.length} revisions
+        </div>}
         <ProjectOverview
           name={privateLabel(projectName)}
           description={projectTeam.description}
@@ -479,13 +505,19 @@ const ProjectPage = () => {
           maintainer={projectTeam.maintainer}
           changes={project.changes}
         />
-        <RepositoryBranches key={projectName} contract={contract} projectName={projectName} />
+        <RepositoryBranches key={`branches:${projectName}`} contract={contract} projectName={projectName} />
         <LocalVersionPanel
           loading={loading}
           tracked={project.state !== -1 && project.state !== 353}
           repositoryChanges={project.repositoryChanges}
           status={project.localStatus}
         />
+        <ProjectAvailability key={`availability:${projectName}`} cids={Array.from(new Set([
+          ...(ipfsHistory?.projectName === projectName ? ipfsHistory.changes : []),
+          ...(proposalCID ? [proposalCID] : []),
+          ...(isPrivateProject(projectName) ? [repositoryID(projectName).slice('private-'.length), projectName.split('@')[1]].filter(Boolean) : []),
+          ...(project.projectName === projectName ? (project.localStatus?.commits || []).map(commit => commit.cid).filter(Boolean) : []),
+        ]))} />
         </aside>
         </div>
         </div>

@@ -35,6 +35,11 @@ func (m *Manager) Start(name, executable string, args []string) (int, error) {
 	if !validName(name) {
 		return 0, errors.New("invalid managed process name")
 	}
+	unlock, err := m.lock(name)
+	if err != nil {
+		return 0, err
+	}
+	defer unlock()
 	if pid, running, err := m.Status(name); err != nil {
 		return 0, err
 	} else if running {
@@ -59,14 +64,13 @@ func (m *Manager) Start(name, executable string, args []string) (int, error) {
 		return 0, fmt.Errorf("start %s: %w", name, err)
 	}
 	pid := command.Process.Pid
-	if err := command.Process.Release(); err != nil {
-		_ = syscall.Kill(pid, syscall.SIGTERM)
-		return 0, fmt.Errorf("detach %s process: %w", name, err)
-	}
-	if err := os.WriteFile(m.pidPath(name), []byte(strconv.Itoa(pid)+"\n"), 0600); err != nil {
-		_ = syscall.Kill(pid, syscall.SIGTERM)
+	if err := m.savePID(name, pid); err != nil {
+		_ = command.Process.Kill()
+		_ = command.Wait()
 		return 0, fmt.Errorf("save %s PID: %w", name, err)
 	}
+	// Reap failed or stopped children while the menu is still running.
+	go func() { _ = command.Wait() }()
 	return pid, nil
 }
 
@@ -83,14 +87,13 @@ func (m *Manager) Status(name string) (int, bool, error) {
 	}
 	pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
 	if err != nil || pid < 2 {
-		_ = os.Remove(m.pidPath(name))
 		return 0, false, nil
 	}
-	if !isManaged(pid, name) {
-		_ = os.Remove(m.pidPath(name))
-		return 0, false, nil
+	managed, err := managedProcess(pid, name)
+	if err != nil {
+		return pid, false, err
 	}
-	return pid, true, nil
+	return pid, managed, nil
 }
 
 func (m *Manager) Stop(name string) (bool, error) {
@@ -122,10 +125,43 @@ func (m *Manager) RemoveIfSelf(name string) {
 }
 
 func (m *Manager) removePID(name string, pid int) {
+	unlock, err := m.lock(name)
+	if err != nil {
+		return
+	}
+	defer unlock()
 	data, err := os.ReadFile(m.pidPath(name))
 	if err == nil && strings.TrimSpace(string(data)) == strconv.Itoa(pid) {
 		_ = os.Remove(m.pidPath(name))
 	}
+}
+
+func (m *Manager) lock(name string) (func(), error) {
+	if !validName(name) {
+		return nil, errors.New("invalid managed process name")
+	}
+	file, err := os.OpenFile(filepath.Join(m.directory, name+".lock"), os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX); err != nil {
+		file.Close()
+		return nil, err
+	}
+	return func() { _ = file.Close() }, nil
+}
+
+func (m *Manager) savePID(name string, pid int) error {
+	file, err := os.CreateTemp(m.directory, ".pid-")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(file.Name())
+	_, err = fmt.Fprintln(file, pid)
+	if err := errors.Join(err, file.Close()); err != nil {
+		return err
+	}
+	return os.Rename(file.Name(), m.pidPath(name))
 }
 
 func (m *Manager) pidPath(name string) string { return filepath.Join(m.directory, name+".pid") }
@@ -155,12 +191,32 @@ func withManagedProcess(environment []string, name string) []string {
 
 // PID-file processes are only controlled when their inherited marker matches.
 func isManaged(pid int, name string) bool {
+	managed, _ := managedProcess(pid, name)
+	return managed
+}
+
+func managedProcess(pid int, name string) (bool, error) {
 	if err := syscall.Kill(pid, 0); err != nil {
-		return false
+		if errors.Is(err, syscall.ESRCH) {
+			return false, nil
+		}
+		return false, err
 	}
 	environment, err := os.ReadFile(fmt.Sprintf("/proc/%d/environ", pid))
-	if err != nil {
-		return false
+	if errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ESRCH) {
+		return false, nil
 	}
-	return strings.Contains(string(environment), processEnv+"="+name+"\x00")
+	if err != nil {
+		// A PID may have been reused by another user. The process is not ours.
+		if errors.Is(err, os.ErrPermission) {
+			return false, nil
+		}
+		return false, err
+	}
+	for entry := range strings.SplitSeq(string(environment), "\x00") {
+		if entry == processEnv+"="+name {
+			return true, nil
+		}
+	}
+	return false, nil
 }

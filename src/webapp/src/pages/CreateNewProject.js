@@ -1,14 +1,14 @@
 import { rememberPrivateProject } from '../utils/privateProjects';
 import { localAPI } from '../utils/localAPI';
-import { PixelPanel, PixelButton } from '../components/PixelUI';
-import React, {useRef, useState} from 'react';
+import { PixelButton } from '../components/PixelUI';
+import React, { useRef, useState } from 'react';
 import { useWallet } from '../utils/WalletContext';
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
-import "../css/spinnerGreen.css";
 import PixelIcon from '../components/PixelIcon';
 import HelpButton from '../components/HelpButton';
 import HomeSvg from '../assets/home.svg';
+import './CreateNewProject.css';
 
 function isUnauthorized(error) {
     return [error, error?.error, error?.error?.error, error?.data?.originalError].some(
@@ -16,15 +16,44 @@ function isUnauthorized(error) {
     );
 }
 
+const visibilityOptions = [
+    { value: 'public', title: 'Public', hint: 'Anyone can view the files and history.', icon: 'project' },
+    { value: 'private', title: 'Private', hint: 'Files and history require a password.', icon: 'lock' },
+];
+
+function ProjectVisibility({ isPrivate, onChange }) {
+    return (
+        <fieldset className='create-visibility'>
+            <legend>Visibility</legend>
+            <div className='create-visibility-options'>
+                {visibilityOptions.map(({ value, title, hint, icon }) => (
+                    <label className='create-visibility-choice' key={value}>
+                        <input type='radio' name='visibility' value={value}
+                            checked={isPrivate === (value === 'private')}
+                            aria-label={title}
+                            onChange={() => onChange(value === 'private')} />
+                        <span className='create-visibility-card'>
+                            <PixelIcon name={icon} size={21} />
+                            <span><strong>{title}</strong><small>{hint}</small></span>
+                            <span className='create-visibility-marker' aria-hidden='true' />
+                        </span>
+                    </label>
+                ))}
+            </div>
+        </fieldset>
+    );
+}
+
 const CreateNewProject = () => {
     const { contract, connectWallet, checkTransactionAccount } = useWallet();
     const [step, setStep] = useState(1);
-    const [name, setName] = useState("");
-    const [path, setPath] = useState("")
-    const [load, setLoad] = useState(false)
-    const [error, setError] = useState('')
+    const [name, setName] = useState('');
+    const [path, setPath] = useState('');
+    const [load, setLoad] = useState(false);
+    const [error, setError] = useState('');
     const [authorizationRequired, setAuthorizationRequired] = useState(false);
-    const navigate = useNavigate()
+    const navigate = useNavigate();
+    const reducedMotion = useReducedMotion();
     const [isPrivate, setPrivate] = useState(false);
     const [password, setPassword] = useState('');
     const prepared = useRef(null);
@@ -92,94 +121,106 @@ const CreateNewProject = () => {
         }
     };
 
-    const nextStep = () => {
-        if (step !== 3) {
-            setStep(step+1)
-        } else {
-            createProjectFunction()
-        }
+    const readyForFolder = name.trim().length > 3 && (!isPrivate || password.length >= 12);
+    const preparedPrivateProject = isPrivate && Boolean(prepared.current);
+    const readyToCreate = !load && path.trim().length > 3 && readyForFolder;
+
+    function changeStep(next) {
+        setError('');
+        setAuthorizationRequired(false);
+        setStep(next);
     }
 
-    const pastePath = async () => {
+    async function pastePath() {
         try {
             const text = await navigator.clipboard.readText();
-            setPath(text);
+            setPath(text.trim());
         } catch (_) {
-            // Move to the editable path step if clipboard access is unavailable.
+            document.getElementById('create-project-folder')?.focus();
         }
-        setStep(3);
     }
 
-
-    const getStep = () => {
-        if (step === 1) {
-            return (
-                <motion.section className='box-new-project' initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
-                    <span className='create-step-label'>STEP 01 / 03</span>
-                    <h1>Name your project</h1>
-                    <p>Choose a short name people can recognize.</p>
-                    <input autoFocus value={name} onChange={event => setName(event.target.value)}
-                        type='text' className='newProjectInput' placeholder='Project name' maxLength={60} />
-                    <label><input type='checkbox' checked={isPrivate} onChange={event => setPrivate(event.target.checked)} /> Private project</label>
-                    {isPrivate && <label className='pixel-dialog-form'>
-                        <span>Project password</span>
-                        <input type='password' autoComplete='new-password' minLength={12} maxLength={1024}
-                            value={password} onChange={event => setPassword(event.target.value)} />
-                        <small>Use a strong password of at least 12 characters. Anyone with it can read the project.</small>
-                    </label>}
-                    <PixelButton primary className='create-step-button' disabled={name.trim().length <= 3 || (isPrivate && password.length < 12)} onClick={nextStep}>
-                        Continue <PixelIcon name='next' size={17} />
-                    </PixelButton>
-                </motion.section>
-            );
-        }
-        return (
-            <motion.section className='box-new-project' initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
-                <span className='create-step-label'>STEP 0{step} / 03</span>
-                <h1>Choose the project folder</h1>
-                <p>Bonafile reads this folder to create the initial snapshot.</p>
-                {step === 2 ? (
-                    <div className='create-folder-actions'>
-                        <PixelButton primary onClick={pastePath}><PixelIcon name='folder' size={18} /> Paste folder path</PixelButton>
-                        <PixelButton onClick={() => setStep(3)}>Enter path manually</PixelButton>
-                    </div>
-                ) : (
-                    <>
-                        <input autoFocus value={path} onChange={event => { prepared.current = null; setPath(event.target.value); }}
-                            disabled={load || (isPrivate && Boolean(prepared.current))} placeholder='/home/you/project' type='text' className='newProjectInput' />
-                        <div className='create-step-actions'>
-                            <PixelButton disabled={load || (isPrivate && Boolean(prepared.current))} onClick={() => setStep(2)}>Back</PixelButton>
-                            <PixelButton primary disabled={load || path.trim().length <= 3} onClick={createProjectFunction}>
-                                {load ? <span className='greenSpinner' id='loaderGreen' /> : <>Create project <PixelIcon name='next' size={17} /></>}
-                            </PixelButton>
-                        </div>
-                    </>
-                )}
-            </motion.section>
-        );
+    function submit(event) {
+        event.preventDefault();
+        if (step === 1 && readyForFolder) changeStep(2);
+        if (step === 2 && readyToCreate) createProjectFunction();
     }
-
 
     return (
-    <div className='background create-project-background'>
-        <main className='create-project-shell'>
-        <header className='create-project-header'>
-            <button type='button' className='create-home-button' onClick={() => navigate('/')} aria-label='Home'>
-                <img className='HomeButton' src={HomeSvg} alt='' />
-            </button>
-            <div><PixelIcon name='project' size={23} /><span><strong>New project</strong><small>Set up a shared repository</small></span></div>
-            <HelpButton />
-        </header>
-        {getStep()}
-        {error && (
-            <PixelPanel className="wallet-feedback">
-                <p role="alert">{error}</p>
-                {authorizationRequired && <PixelButton primary disabled={load} onClick={reconnect}>Reconnect wallet</PixelButton>}
-            </PixelPanel>
-        )}
-        </main>
-    </div>
+        <div className='background create-project-background'>
+            <main className='create-project-shell'>
+                <header className='create-project-header'>
+                    <button type='button' className='create-home-button' onClick={() => navigate('/')} aria-label='Home'>
+                        <img className='HomeButton' src={HomeSvg} alt='' />
+                    </button>
+                    <div><PixelIcon name='project' size={23} /><strong>New project</strong></div>
+                    <HelpButton />
+                </header>
+                <motion.section key={step} className='box-new-project create-project-panel'
+                    initial={reducedMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
+                    <header className='create-setup-heading'>
+                        <span className='create-step-label'>Step {step} of 2</span>
+                        <h1>{step === 1 ? 'Project details' : 'Choose the project folder'}</h1>
+                    </header>
+                    <form className='pixel-dialog-form create-project-form' onSubmit={submit}>
+                        {step === 1 ? <>
+                            <label>
+                                <span>Project name</span>
+                                <input autoFocus value={name} onChange={event => setName(event.target.value)}
+                                    className='newProjectInput' placeholder='Project name' maxLength={60} required />
+                            </label>
+                            <ProjectVisibility isPrivate={isPrivate} onChange={value => {
+                                setPrivate(value);
+                                if (!value) setPassword('');
+                            }} />
+                            {isPrivate && (
+                                <motion.div className='create-password-field'
+                                    initial={reducedMotion ? false : { opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }}>
+                                    <label>
+                                        <span>Project password</span>
+                                        <input type='password' autoComplete='new-password' minLength={12} maxLength={1024}
+                                            value={password} onChange={event => setPassword(event.target.value)}
+                                            aria-describedby='create-password-hint' required />
+                                    </label>
+                                    <small id='create-password-hint'>Use at least 12 characters. Anyone with the password can view the project.</small>
+                                </motion.div>
+                            )}
+                        </> : <>
+                            <div className='create-project-summary'>
+                                <PixelIcon name={isPrivate ? 'lock' : 'project'} size={19} />
+                                <strong>{name}</strong>
+                                <small>{isPrivate ? 'Private' : 'Public'}</small>
+                            </div>
+                            <label htmlFor='create-project-folder'><span>Local folder path</span></label>
+                            <div className='create-path-row'>
+                                <input id='create-project-folder' autoFocus value={path}
+                                    onChange={event => { prepared.current = null; setPath(event.target.value); }}
+                                    disabled={load || preparedPrivateProject} placeholder='/home/you/project'
+                                    type='text' className='newProjectInput' aria-describedby='create-folder-hint' required />
+                                <PixelButton type='button' disabled={load || preparedPrivateProject} onClick={pastePath}>
+                                    Paste folder path
+                                </PixelButton>
+                            </div>
+                            <small id='create-folder-hint'>Bonafile uses this folder to create the first snapshot.</small>
+                        </>}
+                        {error && (
+                            <div className='create-project-feedback'>
+                                <p role='alert'>{error}</p>
+                                {authorizationRequired && <PixelButton type='button' disabled={load} onClick={reconnect}>Reconnect wallet</PixelButton>}
+                            </div>
+                        )}
+                        <footer className='create-step-actions'>
+                            {step === 2 && <PixelButton type='button' disabled={load || preparedPrivateProject} onClick={() => changeStep(1)}>Back</PixelButton>}
+                            <PixelButton primary type='submit' disabled={step === 1 ? !readyForFolder : !readyToCreate}>
+                                {load ? <><span className='project-head-spinner' aria-hidden='true' /> Creating project…</>
+                                    : <>{step === 1 ? 'Continue' : 'Create project'} <PixelIcon name='next' size={17} /></>}
+                            </PixelButton>
+                        </footer>
+                    </form>
+                </motion.section>
+            </main>
+        </div>
     );
-}
+};
 
 export default CreateNewProject;

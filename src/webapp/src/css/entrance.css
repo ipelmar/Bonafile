@@ -1,0 +1,58 @@
+.shelf-loading {
+  display: grid;
+  grid-template-columns: auto 1fr 14%;
+  gap: 0.85rem;
+  align-items: center;
+  padding: 0.9rem;
+  margin-top: 0.75rem;
+  border: 1px solid #82735d55;
+  border-radius: var(--radius-card);
+  background: #ffffff06;
+}
+.shelf-loading > span:not(.project-head-spinner) {
+  height: 0.55rem;
+  background: #d7b27b22;
+  border-radius: var(--radius-control);
+}
+.shelf-loading > span:nth-child(2) {
+  width: 60%;
+}
+
+/* The shell enters immediately, even when the panel still holds a loader.
+   Use translate separately so button hover and press transforms stay responsive. */
+@keyframes panel-arrival {
+  from { opacity: 0; translate: 0 7px; }
+  to { opacity: 1; translate: 0 0; }
+}
+
+@keyframes content-arrival {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Start late arrivals on mount, independently of the route transition. */
+  .home-project-card,
+  .projectBoxAccount {
+    animation: panel-arrival 420ms ease-out backwards;
+    animation-delay: calc(var(--reveal-index, 0) * 48ms);
+  }
+
+  .wallet-check,
+  .shelf-loading,
+  .home-empty-state,
+  .ipfs-loading-state,
+  .project-head-loading,
+  .project-sidebar[aria-busy="false"] .project-about-card > :is(p, .project-stats),
+  .project-sidebar[aria-busy="false"] .project-people-card > :not(header),
+  .project-sidebar[aria-busy="false"] .project-local-version > :not(header),
+  .account-node-seeds button,
+  .payTokens,
+  .worktree-panel > [role='status'],
+  .worktree-compact-status,
+  .review-columns,
+  .commit-graph.content-ready,
+  .account-activity-empty {
+    animation: content-arrival 400ms ease-out backwards;
+  }
+}

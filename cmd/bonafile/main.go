@@ -85,6 +85,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return errors.New("timeout must be positive")
 	}
 	if len(args) == 0 || args[0] == "help" || args[0] == "--help" || args[0] == "-h" {
+		if isTerminal(os.Stdin) && isTerminal(os.Stdout) {
+			return runHelpBrowser(os.Stdin, stdout)
+		}
 		printUsage(stdout)
 		return nil
 	}
@@ -196,6 +199,14 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return runUpdate(ctx, service, commandArgs, chainEndpoint, httpClient, stdout, stderr)
 	case "commit":
 		return runCommit(ctx, service, commandArgs, stdout, stderr)
+	case "rebase", "reflog":
+		if command == "reflog" {
+			if len(commandArgs) != 0 {
+				return errors.New("usage: bonafile reflog")
+			}
+			commandArgs = []string{"--log"}
+		}
+		return runRebase(ctx, service, commandArgs, chainEndpoint, chainAccount, txSigner, httpClient, stdout)
 	case "checkout":
 		return runCheckout(ctx, service, commandArgs, chainEndpoint, httpClient, stdout)
 	case "branch":
@@ -335,9 +346,12 @@ func defaultWebDirectory() (string, error) {
 
 func printUsage(out io.Writer) {
 	style := styleFor(out)
-	fmt.Fprintf(out, "%s  %s\n\n", style.brand("Bonafile"), style.muted("Decentralized project history backed by IPFS and Ethereum"))
-	fmt.Fprintf(out, "%s\n  bonafile [global flags] <command> [arguments]\n\n", style.heading("Usage:"))
-	fmt.Fprintf(out, "%s\n", style.heading("Commands:"))
+	const border = "────────────────────────────────────────────────────────────────────────────"
+	fmt.Fprintf(out, "%s\n%s\n", style.brand("◆  BONAFILE"), style.muted("   Decentralized project history · IPFS + Ethereum"))
+	fmt.Fprintf(out, "%s\n%s\n\n", style.muted(border), style.heading("   Your code, your history, shared peer to peer."))
+	fmt.Fprintf(out, "%s  bonafile [global flags] <command> [arguments]\n", style.heading("USAGE"))
+	fmt.Fprintf(out, "   %s  %s\n\n", style.muted("Try"), style.brand("bonafile status   ·   bonafile services   ·   bonafile help"))
+	fmt.Fprintf(out, "%s\n", style.heading("WORKSPACE"))
 	fmt.Fprintln(out, `  services                 Manage the local app and per-project IPFS seeding
   create [--private] <name> [folder]   Create a project locally and publish it on-chain
   clone <project-name>     Download a project into the current directory
@@ -354,13 +368,17 @@ func printUsage(out io.Writer) {
   branch                   List branches for this checkout
   branch create <name>     Create and switch to a feature branch
   branch fork <name>       Fork the current project into a new project
+  rebase <branch>          Replay work onto a branch (--preview, --continue, --abort, --skip, --publish)
+  reflog                   List saved revisions for rebase --restore N
   checkout <branch>        Switch to an accepted branch (also updates files)
-  log                      Show local commits for this checkout
-  publish                  Submit the oldest local commit for voting
+  log                      Show local commits for this checkout`)
+	fmt.Fprintf(out, "\n%s\n", style.heading("COLLABORATE"))
+	fmt.Fprintln(out, `  publish                  Submit the oldest local commit for voting
   reviews                  List pending commit and merge reviews
   vote --approve <cid>     Vote on a pending review (or --withdraw)
-  merge -m <title> <source> [target]  Propose merging branches
-  projects                 List on-chain projects
+  merge -m <title> <source> [target]  Propose merging branches`)
+	fmt.Fprintf(out, "\n%s\n", style.heading("NETWORK & IDENTITY"))
+	fmt.Fprintln(out, `  projects                 List on-chain projects
   info [project]           Show project history and contributor summary
   contributors [project]   Show contributors and voting power
   distribution [action]    View or manage voting-token distribution
@@ -368,17 +386,18 @@ func printUsage(out io.Writer) {
   ipfs add <file>          Store a file in IPFS and print its CID
   ipfs cat <cid>           Write an IPFS object to stdout
   version                  Print the CLI version`)
-	fmt.Fprintf(out, "\n%s\n", style.heading("Global flags (must precede the command):"))
-	fmt.Fprintf(out, `  --ipfs-api URL           Kubo HTTP RPC base URL (default %s)
+	fmt.Fprintf(out, "\n%s\n", style.heading("GLOBAL OPTIONS"))
+	fmt.Fprintln(out, `  --ipfs-api URL           Kubo HTTP RPC base URL
   --chain-rpc URL          Ethereum JSON-RPC URL for reads and transactions
-  --from ADDRESS           Wallet address for contract transactions (or BONAFILE_FROM)
-  --keystore DIR           Encrypted local wallet directory (or BONAFILE_KEYSTORE)
-  --projects DIR           Local project registry (default per-user config directory)
-  --timeout DURATION       Operation timeout (default %s)
-  --listen ADDRESS         Local web server address (default %s)
-  --web DIR                Web build directory (default src/webapp/build)
-  --web-origins ORIGINS    IPFS site origins allowed to use the local API`, config.DefaultIPFSAPI, config.DefaultOperationTimeout, config.DefaultLocalHTTPAddress)
-	fmt.Fprintf(out, "\n%s\n", style.muted("Run 'bonafile <command> --help' for command-specific options."))
+  --from ADDRESS           Wallet address for contract transactions
+  --keystore DIR           Encrypted local wallet directory
+  --projects DIR           Local project registry directory
+  --timeout DURATION       Operation timeout
+  --listen ADDRESS         Local web server address
+  --web DIR                Web build directory
+  --web-origins ORIGINS    IPFS site origins allowed to use this local API`)
+	fmt.Fprintf(out, "\n%s\n", style.muted("  Use 'bonafile <command> --help' for options. Set NO_COLOR to disable color."))
+	fmt.Fprintf(out, "%s\n", style.muted(border))
 }
 
 func splitOrigins(value string) []string {
@@ -458,6 +477,10 @@ func runStage(ctx context.Context, service *project.Service, command string, arg
 	}
 	if len(paths) == 0 && !*all {
 		return fmt.Errorf("usage: bonafile %s [--all] [paths…]", command)
+	}
+	paths, err = checkoutPaths(paths)
+	if err != nil {
+		return err
 	}
 	if err := service.Stage(ctx, name, paths, *all, command == "unstage"); err != nil {
 		return err
@@ -601,6 +624,9 @@ func printStatus(out io.Writer, name string, status project.WorkStatus) error {
 	style := styleFor(out)
 	if _, err := fmt.Fprintf(out, "%s %s\n", style.muted("On project"), style.brand(name)); err != nil {
 		return err
+	}
+	if r := status.Rebase; r != nil {
+		fmt.Fprintf(out, "%s %s (%d/%d) · bonafile rebase --status\n", style.warning("Rebasing onto"), r.Onto, r.Step, r.Total)
 	}
 	printChanges := func(title string, changes []project.PathChange, titleColor, defaultColor func(string) string) error {
 		if _, err := fmt.Fprintf(out, "\n%s %s\n", titleColor(title), style.muted(fmt.Sprintf("(%d)", len(changes)))); err != nil {
@@ -775,7 +801,7 @@ func serve(ctx context.Context, endpoint, address, dataDir, webDir string, allow
 		return err
 	}
 	server := &http.Server{
-		Handler:           localapi.NewWithLocalNodeInfo(service, web, timeout, seedProject, localNodeInfo, allowedOrigins...),
+		Handler:           localapi.NewWithNodeServices(service, web, timeout, seedProject, localNodeInfo, seeding.Inspect, allowedOrigins...),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		IdleTimeout:       60 * time.Second,

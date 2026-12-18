@@ -4,6 +4,8 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { localAPI } from '../utils/localAPI';
 import { historyHash } from '../utils/historyHash';
+import PixelDialog from './PixelDialog';
+import RebaseDialog from './RebaseDialog';
 import PixelIcon from './PixelIcon';
 
 const validName = name => /^[a-z0-9_ .-]{1,60}$/i.test(name) && !name.startsWith('.');
@@ -12,8 +14,9 @@ export default function RepositoryBranches({ contract, projectName }) {
   const navigate = useNavigate();
   const [repository, setRepository] = useState(null);
   const [selectedBranch, setSelectedBranch] = useState(projectName);
-  const [branchName, setBranchName] = useState('');
-  const [forkName, setForkName] = useState('');
+  const [action, setAction] = useState(null);
+  const [newName, setNewName] = useState('');
+  const fork = action === 'fork';
   const [mergeDirection, setMergeDirection] = useState('incoming');
   const [mergeSource, setMergeSource] = useState('');
   const [busy, setBusy] = useState(false);
@@ -30,7 +33,8 @@ export default function RepositoryBranches({ contract, projectName }) {
       ? contract.getOrigin(projectName).catch(() => ({ repository: projectName, source: '', sourceHead: '', isFork: false }))
       : Promise.resolve({ repository: projectName, source: '', sourceHead: '', isFork: false });
     Promise.all([originRequest, contract.getBranches(projectName).catch(() => [])])
-      .then(async ([origin, branches]) => {
+      .then(async ([origin, returnedBranches]) => {
+        const branches = [...new Set(returnedBranches)].filter(name => name !== origin.repository);
         await Promise.all([origin.repository, origin.source, ...branches].filter(isPrivateProject).map(async name => {
           try {
             const { label } = await localAPI('private_label', { name });
@@ -49,9 +53,16 @@ export default function RepositoryBranches({ contract, projectName }) {
 
   const open = name => navigate(`/project/${encodeURIComponent(name)}`);
 
-  async function create(event, fork) {
+  function selectAction(next) {
+    if (busy) return;
+    setError('');
+    setNewName('');
+    setAction(next);
+  }
+
+  async function create(event) {
     event.preventDefault();
-    const name = (fork ? forkName : branchName).trim();
+    const name = newName.trim();
     if (!validName(name)) {
       setError('Use 1–60 letters, numbers, spaces, dashes, underscores, or dots.');
       return;
@@ -66,13 +77,12 @@ export default function RepositoryBranches({ contract, projectName }) {
         ? await contract.forkProject(projectName, label)
         : await contract.createBranch(projectName, label);
       await transaction.wait();
-      setBranchName('');
-      setForkName('');
       const createdName = fork ? label : `${repository.origin.repository}@${label}`;
       if (!fork) {
         const changes = await contract.getChangesOrProposals(createdName, true);
         await localAPI('checkout_branch', { current_name: projectName, name: createdName, changes });
       }
+      setAction(null);
       open(createdName);
     } catch (error) {
       setError(error.reason || error.message);
@@ -148,9 +158,9 @@ export default function RepositoryBranches({ contract, projectName }) {
     : isPrivateProject(projectName) ? privateLabel(projectName) : projectName.slice(origin.repository.length + 1);
 
   return (
-    <PixelPanel className='repository-branches'>
+    <PixelPanel order={3} className='repository-branches' aria-label='Branches'>
       <div className='branch-dashboard-heading'>
-          <div><PixelIcon name='branch' size={25} /><div><h2>Branches</h2></div></div>
+        <h2><PixelIcon name='branch' size={21} /> Branches</h2>
         <span className='branch-current-label'>On <strong>{currentBranchLabel}</strong></span>
       </div>
       <div className='branch-checkout-row'>
@@ -170,44 +180,53 @@ export default function RepositoryBranches({ contract, projectName }) {
           </button>
         )}
       </div>
-      <details className='branch-actions-disclosure'>
-        <summary><PixelIcon name='sparkle' size={18} /> Branch actions</summary>
-        <div className='branch-action-grid'>
-          <form className='branch-action-card' onSubmit={event => create(event, false)}>
-            <h3><PixelIcon name='branch' /> New branch</h3>
-            <div className='branch-action-controls'>
-              <input aria-label='New branch name' placeholder='e.g. feature-search' value={branchName}
-                onChange={event => setBranchName(event.target.value)} maxLength={60} />
-              <PixelButton type='submit' disabled={busy || !branchName.trim()}>Create</PixelButton>
+      <div className='branch-tools' role='group' aria-label='Branch actions'>
+        <PixelButton aria-haspopup='dialog' disabled={busy} onClick={() => selectAction('branch')}>
+          <PixelIcon name='branch' size={16} /> New branch
+        </PixelButton>
+        <PixelButton aria-haspopup='dialog' disabled={busy} onClick={() => selectAction('fork')}>
+          <PixelIcon name='fork' size={16} /> Fork
+        </PixelButton>
+        <RebaseDialog key={projectName} name={projectName} branches={[origin.repository, ...branches]} contract={contract} disabled={busy} />
+      </div>
+      {action && (
+        <PixelDialog portal backdropClassName='change-backdrop' className='commit-form-dialog branch-name-dialog'
+          title={fork ? 'Fork repository' : 'New branch'} onClose={() => selectAction(null)}>
+          <form className='pixel-dialog-form' onSubmit={create}>
+            <div className='branch-origin'>
+              <PixelIcon name={fork ? 'fork' : 'branch'} size={18} />
+              <span>From</span> <strong>{privateLabel(origin.repository)}</strong> / {currentBranchLabel}
             </div>
-          </form>
-          <form className='branch-action-card' onSubmit={event => create(event, true)}>
-            <h3><PixelIcon name='fork' /> Fork repository</h3>
-            <div className='branch-action-controls'>
-              <input aria-label='Fork repository name' placeholder='New repository name' value={forkName}
-                onChange={event => setForkName(event.target.value)} maxLength={60} />
-              <PixelButton type='submit' disabled={busy || !forkName.trim()}>Fork</PixelButton>
+            <div className='branch-name-row'>
+              <input autoFocus aria-label={fork ? 'Fork repository name' : 'New branch name'}
+                placeholder={fork ? 'Repository name' : 'Branch name'} value={newName}
+                onChange={event => { setNewName(event.target.value); setError(''); }}
+                disabled={busy} maxLength={60} required />
+              <PixelButton primary type='submit' disabled={busy || !newName.trim()}>
+                {busy ? 'Waiting…' : fork ? 'Fork' : 'Create'}
+              </PixelButton>
             </div>
+            {error && <p role='alert' className='worktree-unstaged'>{error}</p>}
           </form>
-          {mergeSources.length > 0 && (
-            <form className='branch-action-card branch-merge-card' onSubmit={proposeMerge}>
-              <h3><PixelIcon name='merge' /> Request a merge</h3>
-              <div className='branch-action-controls'>
-                <select aria-label='Merge direction' value={mergeDirection} onChange={event => setMergeDirection(event.target.value)}>
-                  <option value='incoming'>Merge into this branch</option>
-                  <option value='outgoing'>Merge this branch into another</option>
-                </select>
-                <select aria-label='Other branch' value={mergeSource} onChange={event => setMergeSource(event.target.value)}>
-                  <option value=''>Choose a branch</option>
-                  {mergeSources.map(name => <option key={name} value={name}>{privateLabel(name)}</option>)}
-                </select>
-                <PixelButton primary type='submit' disabled={busy || !mergeSource}>Request review</PixelButton>
-              </div>
-            </form>
-          )}
-        </div>
-      </details>
-      {error && <p role='alert' className='worktree-unstaged'>{error}</p>}
+        </PixelDialog>
+      )}
+      {mergeSources.length > 0 && (
+        <details className='branch-actions-disclosure'>
+          <summary><PixelIcon name='merge' size={18} /> Request a merge</summary>
+          <form className='branch-action-controls' onSubmit={proposeMerge}>
+            <select aria-label='Merge direction' value={mergeDirection} onChange={event => setMergeDirection(event.target.value)}>
+              <option value='incoming'>Merge into this branch</option>
+              <option value='outgoing'>Merge this branch into another</option>
+            </select>
+            <select aria-label='Other branch' value={mergeSource} onChange={event => setMergeSource(event.target.value)}>
+              <option value=''>Choose a branch</option>
+              {mergeSources.map(name => <option key={name} value={name}>{privateLabel(name)}</option>)}
+            </select>
+            <PixelButton primary type='submit' disabled={busy || !mergeSource}>Request review</PixelButton>
+          </form>
+        </details>
+      )}
+      {!action && error && <p role='alert' className='worktree-unstaged'>{error}</p>}
     </PixelPanel>
   );
 }

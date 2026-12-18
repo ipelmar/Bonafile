@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/ipelmar/bonafile/src/patch"
@@ -18,10 +19,11 @@ type PathChange struct {
 }
 
 type WorkStatus struct {
-	Staged   []PathChange  `json:"staged"`
-	Unstaged []PathChange  `json:"unstaged"`
-	Commits  []LocalCommit `json:"commits"`
-	Changes  []string      `json:"changes"`
+	Rebase   *RebaseProgress `json:"rebase,omitempty"`
+	Staged   []PathChange    `json:"staged"`
+	Unstaged []PathChange    `json:"unstaged"`
+	Commits  []LocalCommit   `json:"commits"`
+	Changes  []string        `json:"changes"`
 }
 
 func changesBetween(before, after patch.Tree) []PathChange {
@@ -64,7 +66,7 @@ func (s *Service) WorkStatus(ctx context.Context, name string) (WorkStatus, erro
 		return WorkStatus{}, err
 	}
 	return WorkStatus{
-		Staged: changesBetween(head, index), Unstaged: changesBetween(index, work),
+		Rebase: progress(d), Staged: changesBetween(head, index), Unstaged: changesBetween(index, work),
 		Commits: append([]LocalCommit{}, d.Commits...), Changes: append([]string{}, d.Changes...),
 	}, nil
 }
@@ -82,7 +84,7 @@ func (s *Service) Stage(ctx context.Context, name string, paths []string, all, u
 	if err != nil {
 		return err
 	}
-	if err := requireActiveCheckout(d); err != nil {
+	if err := requireWritable(d); err != nil {
 		return err
 	}
 	history, head, index, err := s.stagedTrees(ctx, dir, d)
@@ -165,7 +167,7 @@ func (s *Service) Commit(ctx context.Context, name, message, description string,
 	if err != nil {
 		return LocalCommit{}, err
 	}
-	if err := requireActiveCheckout(d); err != nil {
+	if err := requireWritable(d); err != nil {
 		return LocalCommit{}, err
 	}
 	if d.Index == "" {
@@ -211,7 +213,10 @@ func (s *Service) Commit(ctx context.Context, name, message, description string,
 		return LocalCommit{}, errors.New("the combined commit would be empty")
 	}
 	commit, err := saveCommit(ctx, dir, d, history, before, index, message, description)
-	if err == nil && patch.Name(last.ID) == nil && strings.HasPrefix(last.ID, "commit-") {
+	saved := slices.ContainsFunc(d.Reflog, func(r Revision) bool {
+		return slices.ContainsFunc(r.Commits, func(c LocalCommit) bool { return c.ID == last.ID })
+	})
+	if err == nil && !saved && patch.Name(last.ID) == nil && strings.HasPrefix(last.ID, "commit-") {
 		_ = os.RemoveAll(filepath.Join(dir, "changes", last.ID))
 	}
 	return commit, err

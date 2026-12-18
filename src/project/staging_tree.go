@@ -73,12 +73,20 @@ func selectPaths(target, source patch.Tree, paths []string, all bool) (patch.Tre
 	}
 	next := patch.Tree{Folders: maps.Clone(target.Folders), Files: maps.Clone(target.Files)}
 	for _, raw := range paths {
+		if raw == "." {
+			return patch.Tree{}, fmt.Errorf("use --all to select the whole checkout")
+		}
 		name, err := patch.Relative(raw)
 		if err != nil {
 			return patch.Tree{}, err
 		}
 		if err := protectPath(name); err != nil {
 			return patch.Tree{}, err
+		}
+		_, targetDir := target.Folders[name]
+		_, sourceDir := source.Folders[name]
+		if !targetDir && !sourceDir && !hasFile(target, name) && !hasFile(source, name) {
+			return patch.Tree{}, fmt.Errorf("unknown path %q; check the spelling with bonafile status", name)
 		}
 		// A child beneath a path that switched between file and directory
 		// requires the parent's type change to be staged with it.

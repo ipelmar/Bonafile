@@ -271,13 +271,6 @@
   padding-bottom: 0.7rem;
   border-bottom: 1px solid #796b5870;
 }
-.repository-branches .branch-dashboard-heading > div { align-items: center; }
-.repository-branches .branch-dashboard-heading > div > .pixel-icon {
-  display: block;
-  flex: 0 0 1.25rem;
-  width: 1.25rem;
-  height: 1.25rem;
-}
 .repository-branches .branch-dashboard-heading h2 { margin: 0; line-height: 1.2; }
 
 /* Distribution controls stay inside their panel and share the app's muted text tone. */
@@ -345,13 +338,13 @@
 .review-workspace .distribution .distribution-action { align-self: center; flex: 0 0 auto; }
 .repository-branches .branch-actions-disclosure { margin-top: 0.65rem; padding-top: 0.65rem; border-top-color: #796b5870; }
 .repository-branches .branch-actions-disclosure > summary { padding: 0 0.2rem; }
-.background select option { color: var(--color-text-bright); background: #202522; }
-.background select option:checked { color: var(--color-text-bright); background: #435047 linear-gradient(#435047, #435047); }
+:is(.background, .pixel-dialog-form) select option { color: var(--color-text-bright); background: #202522; }
+:is(.background, .pixel-dialog-form) select option:checked { color: var(--color-text-bright); background: #435047 linear-gradient(#435047, #435047); }
 
-/* Form controls use a consistent dark field and a clear keyboard focus state. */
-.background input:not([type='checkbox']):not([type='radio']):not([type='hidden']):not([type='range']):not([type='file']),
-.background select,
-.background textarea {
+/* Dialog forms can render directly under body, outside the page background. */
+:is(.background, .pixel-dialog-form) input:not([type='checkbox']):not([type='radio']):not([type='hidden']):not([type='range']):not([type='file']),
+:is(.background, .pixel-dialog-form) select,
+:is(.background, .pixel-dialog-form) textarea {
   box-sizing: border-box;
   min-width: 0;
   min-height: 2.65rem;
@@ -367,7 +360,7 @@
   line-height: 1.25;
   transition: border-color 120ms ease, background-color 120ms ease, box-shadow 120ms ease;
 }
-.background select {
+:is(.background, .pixel-dialog-form) select {
   padding-right: 2.35rem;
   appearance: none;
   color-scheme: dark;
@@ -376,21 +369,13 @@
   background-position: right 0.75rem center;
   cursor: pointer;
 }
-.background textarea { min-height: 6rem; resize: vertical; }
-.background input::placeholder,
-.background textarea::placeholder { color: #aa9b86; opacity: 0.78; }
-.background :is(input, select, textarea):hover:not(:disabled) { border-color: #a28b6a; background-color: #1d231f; }
-.background :is(input, select, textarea):focus-visible {
+:is(.background, .pixel-dialog-form) textarea { min-height: 6rem; resize: vertical; }
+:is(.background, .pixel-dialog-form) input::placeholder,
+:is(.background, .pixel-dialog-form) textarea::placeholder { color: #aa9b86; opacity: 0.78; }
+:is(.background, .pixel-dialog-form) :is(input, select, textarea):hover:not(:disabled) { border-color: #a28b6a; background-color: #1d231f; }
+:is(.background, .pixel-dialog-form) :is(input, select, textarea):focus-visible {
   border-color: var(--ui-accent);
   outline: 0;
   box-shadow: 0 0 0 2px #d1b27b35, inset 0 1px #ffffff0c;
 }
-.background :is(input, select, textarea):disabled { color: #9a9184; background-color: #171b19; cursor: not-allowed; opacity: 0.72; }
-.project-workspace .repository-branches .branch-checkout-row select {
-  flex: 1 1 14rem;
-  width: 100%;
-  max-width: 100%;
-}
-.repository-branches .branch-action-controls > select,
-.repository-branches .branch-action-controls > input { flex: 1 1 10rem; width: auto; }
-
+:is(.background, .pixel-dialog-form) :is(input, select, textarea):disabled { color: #9a9184; background-color: #171b19; cursor: not-allowed; opacity: 0.72; }

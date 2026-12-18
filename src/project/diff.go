@@ -100,37 +100,58 @@ func (s *Service) Diff(ctx context.Context, name string, staged bool) ([]FileDif
 // Restore resets selected paths to the index (unstaged restore) or removes
 // them from the index (staged restore).
 func (s *Service) Restore(ctx context.Context, name string, paths []string, all, staged bool) error {
+	_, err := s.RestoreWithBackup(ctx, name, paths, all, staged)
+	return err
+}
+
+// RestoreWithBackup returns the location of displaced files, if any.
+func (s *Service) RestoreWithBackup(ctx context.Context, name string, paths []string, all, staged bool) (string, error) {
 	if staged {
-		return s.Stage(ctx, name, paths, all, true)
+		return "", s.Stage(ctx, name, paths, all, true)
 	}
 	if !all && len(paths) == 0 {
-		return errors.New("select files or folders to restore")
+		return "", errors.New("select files or folders to restore")
 	}
 	dir, unlock, err := s.project(name)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer unlock()
 	d, err := readDetails(dir)
 	if err != nil {
-		return err
+		return "", err
 	}
-	if err := requireActiveCheckout(d); err != nil {
-		return err
+	if err := requireWritable(d); err != nil {
+		return "", err
 	}
 	h, _, index, err := s.stagedTrees(ctx, dir, d)
 	if err != nil {
-		return err
+		return "", err
 	}
 	work, err := s.workingTree(ctx, d.Path)
 	if err != nil {
-		return err
+		return "", err
 	}
 	target, err := selectPaths(work, index, paths, all)
 	if err != nil {
-		return err
+		return "", err
 	}
-	return s.replaceCheckout(ctx, dir, d, h, work, target)
+	if patch.Equal(work, target) {
+		return "", nil
+	}
+	root := filepath.Join(d.Path, ".patches", "recovery")
+	if err := os.MkdirAll(root, 0700); err != nil {
+		return "", err
+	}
+	recovery, err := os.MkdirTemp(root, "discard-")
+	if err != nil {
+		return "", err
+	}
+	if err := s.replaceCheckout(ctx, dir, d, h, work, target, replacementOptions{recoveryDir: recovery}); err != nil {
+		_ = os.Remove(recovery)
+		return "", err
+	}
+	return filepath.Join(recovery, "files"), nil
 }
 
 // FormatDiff writes a unified diff with line-numbered hunks.
@@ -180,12 +201,12 @@ func FormatDiff(out io.Writer, diff FileDiff) error {
 			return err
 		}
 		for _, line := range oldLines {
-			if _, err := fmt.Fprintf(out, "-%s\n", line); err != nil {
+			if _, err := writeDiffLine(out, '-', line); err != nil {
 				return err
 			}
 		}
 		for _, line := range newLines {
-			if _, err := fmt.Fprintf(out, "+%s\n", line); err != nil {
+			if _, err := writeDiffLine(out, '+', line); err != nil {
 				return err
 			}
 		}
@@ -265,7 +286,7 @@ func FormatDiff(out io.Writer, diff FileDiff) error {
 			return err
 		}
 		for _, row := range rows[hunk.start:hunk.end] {
-			if _, err := fmt.Fprintf(out, "%c%s\n", row.kind, row.text); err != nil {
+			if _, err := writeDiffLine(out, row.kind, row.text); err != nil {
 				return err
 			}
 		}
@@ -284,12 +305,19 @@ func lineRange(before, count int) string {
 }
 
 func splitLines(data []byte, exists bool) []string {
-	if !exists {
+	if !exists || len(data) == 0 {
 		return nil
 	}
-	text := strings.TrimSuffix(string(data), "\n")
-	if text == "" {
-		return nil
+	lines := strings.SplitAfter(string(data), "\n")
+	if lines[len(lines)-1] == "" {
+		lines = lines[:len(lines)-1]
 	}
-	return strings.Split(text, "\n")
+	return lines
+}
+
+func writeDiffLine(out io.Writer, kind byte, line string) (int, error) {
+	if !strings.HasSuffix(line, "\n") {
+		line += "\n\\ No newline at end of file\n"
+	}
+	return fmt.Fprintf(out, "%c%s", kind, line)
 }

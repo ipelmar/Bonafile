@@ -50,6 +50,10 @@ func runServicesMenu(ctx context.Context, operationTimeout time.Duration, contro
 			if selected+1 < len(statuses) {
 				selected++
 			}
+		case 'd', 'D':
+			if err := inspectService(ctx, controller, statuses[selected], reader, output); err != nil {
+				return err
+			}
 		case 'r', 'R':
 			statuses = controller.Status(ctx)
 			if selected >= len(statuses) {
@@ -69,12 +73,14 @@ func runServicesMenu(ctx context.Context, operationTimeout time.Duration, contro
 			} else {
 				_, _ = fmt.Fprintln(output, style.success(message))
 			}
+			_, _ = fmt.Fprint(output, "\nPress Enter to return to the services list.")
+			if _, err := reader.ReadString('\n'); err != nil {
+				return err
+			}
 			statuses = controller.Status(ctx)
 			if selected >= len(statuses) {
 				selected = len(statuses) - 1
 			}
-			_, _ = fmt.Fprint(output, "\nPress Enter to return to the services list.")
-			_, _ = reader.ReadString('\n')
 			restore, err = enableRawTerminal(input)
 			if err != nil {
 				return err
@@ -85,7 +91,7 @@ func runServicesMenu(ctx context.Context, operationTimeout time.Duration, contro
 
 func drawServices(output io.Writer, statuses []services.Status, selected int) error {
 	style := styleFor(output)
-	if _, err := fmt.Fprintf(output, "\033[H\033[2J%s\n\n%s\n\n", style.brand("Bonafile Services"), style.muted("↑/↓ select   Enter seed/start or stop   r refresh   q quit")); err != nil {
+	if _, err := fmt.Fprintf(output, "\033[H\033[2J%s\n\n%s\n\n", style.brand("Bonafile Services"), style.muted("↑/↓ select   Enter seed/start or stop   d details   r refresh   q quit")); err != nil {
 		return err
 	}
 	for index, status := range statuses {

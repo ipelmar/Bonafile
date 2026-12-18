@@ -9,8 +9,16 @@ export function rememberPrivateProject(name, key, label) {
   labels.set(name, label);
 }
 
+export function forgetPrivateProject(name) {
+  const id = repositoryID(name);
+  unlocked.delete(id);
+  for (const key of labels.keys()) {
+    if (repositoryID(key) === id) labels.delete(key);
+  }
+}
+
 export function rememberPrivateLabel(name, label) {
-  labels.set(name, label);
+  if (isUnlocked(name)) labels.set(name, label);
 }
 
 export function privateLabel(name) {

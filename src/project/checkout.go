@@ -57,6 +57,9 @@ func (s *Service) CheckoutBranch(ctx context.Context, currentName, targetName st
 	if currentName == targetName {
 		return "", errors.New("that branch is already checked out")
 	}
+	if err := requireWritable(current); err != nil {
+		return "", err
+	}
 	if err := verifyCurrentBranch(root, currentName); err != nil {
 		return "", err
 	}
@@ -95,12 +98,17 @@ func (s *Service) CheckoutBranch(ctx context.Context, currentName, targetName st
 	}
 	created := false
 	if targetDir == "" {
-		target := details{Name: targetName, Path: workspace, Changes: append([]string(nil), changes...), Hidden: []string{}}
+		// The registry can be rebuilt after a reinstall. Preserve the existing
+		// branch's local commits and index even if its locator is missing.
+		target := details{Name: targetName, Path: workspace, Changes: slices.Clone(changes)}
+		branchDir := filepath.Join(root, "branches", targetName)
+		_, statErr := os.Lstat(branchDir)
+		created = errors.Is(statErr, fs.ErrNotExist)
+
 		targetDir, err = s.registerBranchState(workspace, targetName, target)
 		if err != nil {
 			return "", err
 		}
-		created = true
 	}
 	rollbackCreated := func() {
 		if !created {
@@ -123,26 +131,25 @@ func (s *Service) CheckoutBranch(ctx context.Context, currentName, targetName st
 		rollbackCreated()
 		return "", fmt.Errorf("branch %q is registered to another checkout", targetName)
 	}
-	if len(target.Commits) == 0 && target.Index == "" {
-		target.Changes = append([]string(nil), changes...)
-	} else {
-		target, _, err = reconcileCommits(target, changes)
-		if err != nil {
-			rollbackCreated()
-			return "", err
-		}
+	if target.Rebase != nil {
+		return "", errors.New("target branch has a rebase in progress")
 	}
+	// Drop the accepted prefix of the local queue and replay remaining
+	// commits on the new base, including changes accepted while away.
+	target, _, err = reconcileCommits(target, changes)
+	if err != nil {
+		rollbackCreated()
+		return "", err
+	}
+	target.Changes = slices.Clone(changes)
 	targetHistory, _, targetTree, err := s.stagedTrees(ctx, targetDir, target)
 	if err != nil {
 		rollbackCreated()
 		return "", err
 	}
-	if err := s.replaceCheckout(ctx, targetDir, target, targetHistory, working, targetTree); err != nil {
+	if err := s.replaceCheckout(ctx, targetDir, target, targetHistory, working, targetTree, replacementOptions{switchBranch: true}); err != nil {
 		rollbackCreated()
 		return "", err
-	}
-	if err := writeStateFile(root, "HEAD.json", map[string]string{"branch": targetName}); err != nil {
-		return "", fmt.Errorf("branch files switched but could not update checkout HEAD: %w", err)
 	}
 	return workspace, nil
 }
@@ -176,7 +183,7 @@ func checkoutBranchName(root string) (string, error) {
 }
 
 func (s *Service) Download(ctx context.Context, name, parent string, changes []string) (int, error) {
-	dir, unlock, err := s.project(name)
+	dir, unlock, err := s.lockProject(name)
 	if err != nil {
 		return 0, err
 	}
@@ -189,15 +196,27 @@ func (s *Service) Download(ctx context.Context, name, parent string, changes []s
 	if err := s.checkWorkspace(dest); err != nil {
 		return 0, err
 	}
+	state, err := s.checkoutState(dir)
+	stale := errors.Is(err, ErrMissingCheckout)
+	if err != nil && !stale {
+		return 0, err
+	}
 	if _, err := os.Lstat(dest); err == nil {
-		return Current, nil
+		if !stale {
+			if existing, e := readDetails(state); e == nil && existing.Name == name && existing.Path == dest {
+				return Current, nil
+			}
+		}
+		return 0, fmt.Errorf("destination %q already exists; choose another parent directory or move the existing item first", dest)
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return 0, err
 	}
-	if _, err := readDetails(dir); err == nil {
-		return 0, errors.New("project is already registered locally")
-	} else if !errors.Is(err, fs.ErrNotExist) {
-		return 0, err
+	if !stale {
+		if existing, err := readDetails(state); err == nil {
+			return 0, fmt.Errorf("project already checked out at %q", existing.Path)
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return 0, err
+		}
 	}
 	h := patch.NewHistory(s.store)
 	remote, err := h.Load(ctx, changes)
@@ -216,7 +235,7 @@ func (s *Service) Download(ctx context.Context, name, parent string, changes []s
 		return 0, err
 	}
 	d := details{Name: name, Path: dest, Changes: changes, Hidden: []string{}}
-	if err := s.register(dir, d); err != nil {
+	if err := s.registerCheckout(dir, d, stale); err != nil {
 		if rollbackErr := os.Rename(dest, stage); rollbackErr != nil {
 			return 0, errors.Join(err, fmt.Errorf("checkout remains at %s: %w", dest, rollbackErr))
 		}
@@ -267,79 +286,6 @@ func materialize(ctx context.Context, dir string, h *patch.History, t patch.Tree
 		if err := errors.Join(writeErr, out.Close()); err != nil {
 			return fmt.Errorf("write %s: %w", name, err)
 		}
-	}
-	return nil
-}
-
-func (s *Service) replaceCheckout(ctx context.Context, dir string, d details, h *patch.History, local, target patch.Tree) error {
-	workspace, err := s.resolveWorkspace(d.Path)
-	if err != nil {
-		return err
-	}
-	stage, err := os.MkdirTemp(filepath.Dir(workspace), ".bonafile-update-")
-	if err != nil {
-		return err
-	}
-	cleanup := true
-	defer func() {
-		if cleanup {
-			os.RemoveAll(stage)
-		}
-	}()
-	next := filepath.Join(stage, "next")
-	backup := filepath.Join(stage, "previous")
-	if err := copyTree(ctx, workspace, next); err != nil {
-		return err
-	}
-	paths := patch.Changed(local, target)
-	folders, files := []string{}, []string{}
-	for _, name := range slices.Backward(paths) {
-		if err := protectPath(name); err != nil {
-			return err
-		}
-		_, oldFile := local.Files[name]
-		_, oldFolder := local.Folders[name]
-		if oldFile || oldFolder {
-			if err := os.Remove(filepath.Join(next, filepath.FromSlash(name))); err != nil {
-				return err
-			}
-		}
-		if _, ok := target.Folders[name]; ok {
-			folders = append(folders, name)
-		}
-		if _, ok := target.Files[name]; ok {
-			files = append(files, name)
-		}
-	}
-	if err := materialize(ctx, next, h, target, folders, files); err != nil {
-		return err
-	}
-	current, err := s.workingTree(ctx, workspace)
-	if err != nil {
-		return err
-	}
-	if !patch.Equal(current, local) {
-		return errors.New("workspace changed during update, retry after saving your edits")
-	}
-	if err := os.Rename(workspace, backup); err != nil {
-		return err
-	}
-	rollback := func(cause error) error {
-		if err := os.Rename(backup, workspace); err != nil {
-			cleanup = false
-			return errors.Join(cause, fmt.Errorf("restore checkout from %s: %w", backup, err))
-		}
-		return cause
-	}
-	if err := os.Rename(next, workspace); err != nil {
-		return rollback(err)
-	}
-	if err := writeDetails(dir, d); err != nil {
-		if moveErr := os.Rename(workspace, next); moveErr != nil {
-			cleanup = false
-			return errors.Join(err, fmt.Errorf("previous checkout remains at %s: %w", backup, moveErr))
-		}
-		return rollback(err)
 	}
 	return nil
 }

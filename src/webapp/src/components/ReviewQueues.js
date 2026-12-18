@@ -54,14 +54,13 @@ export default function ReviewQueues({ name, contract, account, refreshKey, onAc
         localAPI('get_patch_info', { patch: cid }).catch(() => ({ info: {} })),
       ]);
       const { source, proposer, approvals, required, voted, stale } = review;
-      return { cid, ...metadata.info, source, proposer, approvals, required, voted, stale };
+      return { cid, ...metadata.info, rebase: review.rebase, source, proposer, approvals, required, voted, stale };
     }));
     setCanReview(Number(balance) > 0);
     setReviews(records);
   }, [name, contract, account]);
 
   useEffect(() => {
-    setLoading(true);
     refresh().catch(error => setError(error.reason || error.message)).finally(() => setLoading(false));
   }, [refresh, refreshKey]);
 
@@ -88,6 +87,10 @@ export default function ReviewQueues({ name, contract, account, refreshKey, onAc
       if (!review.voted) {
         const status = await contract.getReview(name, review.cid, account);
         if (status.merged) {
+          if (review.rebase) {
+            onAccepted();
+            return;
+          }
           try {
             await localAPI('accept_change', { name, patch: review.cid });
           } catch (error) {
@@ -101,7 +104,7 @@ export default function ReviewQueues({ name, contract, account, refreshKey, onAc
   };
 
   return (
-    <PixelPanel>
+    <PixelPanel order={2}>
       <div className='worktree-heading'>
         <h2><PixelIcon name='team' size={23} /> Pending approvals</h2>
       </div>
@@ -110,7 +113,9 @@ export default function ReviewQueues({ name, contract, account, refreshKey, onAc
         <>
           <div className='review-columns'>
           <ReviewList title='Commit reviews' reviews={reviews.filter(review => !review.source)} {...actions} />
-          <ReviewList title='Merge reviews' reviews={reviews.filter(review => review.source)} {...actions} />
+          <ReviewList title='Merge reviews' reviews={reviews.filter(review => review.source && !review.rebase)} {...actions} />
+          {reviews.some(review => review.rebase) &&
+            <ReviewList title='Rebase reviews' reviews={reviews.filter(review => review.rebase)} {...actions} />}
           </div>
         </>
       )}

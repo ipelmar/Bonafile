@@ -40,7 +40,7 @@ function AppRoutes() {
     }
   }
   if (checkingWallet || checkingContract) {
-    return <div className="background center" role="status" aria-label="Checking wallet"><div id="loader" /></div>;
+    return <div className="background center wallet-check" role="status" aria-label="Checking wallet"><div id="loader" /></div>;
   }
   if (!isConnected) return <LandingPage />;
   if (networkMismatch) {
@@ -63,10 +63,10 @@ function AppRoutes() {
       <motion.div
         key={location.pathname}
         className='route-transition'
-        initial={reduceMotion ? false : { opacity: 0, y: 12, scale: 0.995 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        exit={reduceMotion ? undefined : { opacity: 0, y: -3, scale: 0.998 }}
-        transition={{ duration: reduceMotion ? 0 : 0.28, ease: [0.2, 0.7, 0.25, 1] }}
+        initial={reduceMotion ? false : { opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={reduceMotion ? undefined : { opacity: 0, transition: { duration: 0.1 } }}
+        transition={{ duration: reduceMotion ? 0 : 0.38, ease: 'easeOut' }}
       >
       <Routes location={location}>
         <Route path="/" element={<Home />}/>
