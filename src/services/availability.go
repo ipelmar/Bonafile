@@ -13,9 +13,10 @@ import (
 )
 
 const (
-	AvailabilityPageSize  = 8
-	providerLookupLimit   = 20
-	providerLookupTimeout = 5 * time.Second
+	AvailabilityPageSize      = 8
+	providerLookupLimit       = 20
+	providerLookupTimeout     = 5 * time.Second
+	chainProjectLookupTimeout = 2 * time.Second
 )
 
 type AvailabilityStorage interface {

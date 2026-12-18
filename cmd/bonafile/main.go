@@ -610,13 +610,16 @@ func runClone(ctx context.Context, service *project.Service, args []string, rpcE
 		return err
 	}
 	destination := filepath.Join(parent, name)
+	style := styleFor(stdout)
 	if result == project.Current {
-		style := styleFor(stdout)
 		_, err = fmt.Fprintf(stdout, "%s is already downloaded at %s\n", style.warning(name), destination)
+	} else {
+		_, err = fmt.Fprintf(stdout, "%s %s\n%s %s\n", style.success("Cloned"), style.brand(name), style.muted("Location:"), destination)
+	}
+	if err != nil {
 		return err
 	}
-	style := styleFor(stdout)
-	_, err = fmt.Fprintf(stdout, "%s %s\n%s %s\n", style.success("Cloned"), style.brand(name), style.muted("Location:"), destination)
+	_, err = fmt.Fprintln(stdout, style.muted("To seed the checkout, open `bonafile services` from this directory and select the project. Press r to refresh an open menu."))
 	return err
 }
 

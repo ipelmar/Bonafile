@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"sync"
 	"time"
 
 	"github.com/ipelmar/bonafile/src/config"
@@ -48,10 +47,6 @@ type Controller struct {
 	projects   LocalProjects
 	selections string
 	root       string
-	chainMu    sync.Mutex
-	chainNames map[string]struct{}
-	chainAt    time.Time
-	chainKnown bool
 }
 
 func New(options Options, storage Storage, projectSources ...LocalProjects) (*Controller, error) {
