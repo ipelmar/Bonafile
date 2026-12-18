@@ -23,6 +23,7 @@ Bonafile is in development. It provides core source-control and review workflows
 ### Shared collaboration
 
 - Publish local commits as review proposals.
+- Replay unpublished commits, resolve conflicts, and recover earlier local revisions from the reflog. Shared rebases require a separate vote.
 - Create and fork branches, then propose a merge from a source branch into a target branch.
 - Browse pending commit and merge reviews and vote to approve or withdraw a vote.
 - Voting power comes from a contributor's project token balance; votes do not consume the tokens. The contracts accept a proposal automatically when the required approval threshold is reached.
@@ -61,7 +62,7 @@ Bonafile is in development. It provides core source-control and review workflows
 
 ## User installation and service operation
 
-The [main README install steps](../README.md#quick-install) install from source on Linux or macOS (x86-64 or ARM64). The installer builds the CLI and web app, downloads a pinned Kubo release and verifies its checksum, and configures its provider strategy to announce pinned content only.
+The [main README install steps](../README.md#quick-install) install from source on Linux (x86-64 or ARM64). The installer builds the CLI and web app, downloads a pinned Kubo release and verifies its checksum, and configures its provider strategy to announce pinned content only.
 
 After installation, add `~/.local/bin` to `PATH` and run:
 
@@ -71,13 +72,32 @@ bonafile services
 
 The interactive menu manages the Bonafile local app, the published web app, and discovered local or on-chain project histories. Select an item with the arrow keys and press Enter to toggle it. The Bonafile app serves the UI and its local API at `http://127.0.0.1:8000`; seeding web files or project history is an independent choice. Quit the menu with `q`; selected background services continue running.
 
-To stop managed processes and remove the installed CLI and web build:
+Press **d** on a project or the published web app for per-object pin and local root status. Use **←/→** to page through CIDs and **p** to look for IPFS providers. On a repository page, **IPFS availability → Check availability** shows the same information for its patches.
+
+The local check reads root blocks without fetching them. A missing root can still be fetched from another node. The provider count is the number of distinct remote peers observed during a bounded lookup. It can be partial, and an advertised root does not confirm that all linked blocks can be retrieved.
+
+### Browse CLI commands
+
+Run `bonafile help` in an interactive terminal. Use **↑/↓** to select a command and see its usage and an example. Press **/** to search, then **Enter** to apply the query. Use **Tab** or **1–4** to change categories, and **q** to quit. When output is redirected or piped, help prints a plain command list.
+
+### Upgrade an existing installation
+
+1. Open `bonafile services`. If the **Bonafile** row is on, select it and press **Enter** to stop the local app. Return to the menu and press **q**.
+2. In the source checkout you want to install, run `./scripts/install.sh`. Run `hash -r` in Bash to refresh its command lookup.
+3. Open `bonafile services` again and start the **Bonafile** row. Reload the browser app at `http://127.0.0.1:8000`.
+
+For a clean app reinstall that keeps the local Hardhat chain and its deployments, use the app cleanup script before installing.
 
 ```sh
-./scripts/cleanup.sh
+./scripts/cleanup-app.sh
+./scripts/install.sh
 ```
 
-This keeps project checkouts, `.patches` metadata, and the Kubo repository. Use `./scripts/cleanup.sh --processes-only` to stop services while retaining the installation.
+Run `./scripts/cleanup.sh` for a full reset. It also stops the Bonafile-managed
+Hardhat node, which loses its in-memory chain state, and removes generated local
+deployment records and their registry pointers. Both scripts preserve project
+folders, `.patches`, wallets, and the Kubo repository. Add `--processes-only`
+to stop processes without removing installed files or deployment records.
 
 To use a different Kubo API or executable, set `BONAFILE_IPFS_API` or pass `--ipfs-api` before the command. The installer provides Kubo by default; a separately managed Kubo node must use a provider strategy that serves pinned content only for Bonafile's unpin-based bandwidth controls to behave as expected. `./scripts/configure-ipfs.sh` configures the selected local Kubo installation.
 
@@ -135,6 +155,7 @@ source. The chain still exposes project IDs, CIDs, branch relationships, votes,
 and activity.
 
 The browser keeps the unlocked key in memory until the tab reloads or closes.
+Use **Lock** in the project navigation to discard that key and bring back the password prompt.
 Working files, local patches, and exported ZIPs contain plaintext. Anyone with
 the password can keep a copy. There is no password recovery. Each file in a
 private patch can be up to 256 MiB, subject to existing limits for text patches
@@ -159,6 +180,36 @@ bonafile merge -m "Merge feature" <source-branch> [target-branch]
 `checkout` updates files in the existing workspace and refuses to switch with staged or unstaged edits. Commit or restore those changes first. `update` brings the current branch up to the latest accepted contract history. For a conflict, rerun it with one or more `--ours <path>`, `--theirs <path>`, or `--delete <path>` choices. `ours` preserves the local version; `theirs` accepts the chain version.
 
 `publish` and `merge` create proposals; contributors with project voting power review them. `vote --withdraw` removes the caller's active approval when the proposal is still pending. Proposals that reach the contract's required approvals are accepted automatically.
+
+### Rebase and recovery
+
+In **Project → Branches → Rebase**, select the base and preview the replay order. Start with a clean working tree and index. Finish pending commit reviews and update accepted commits first. A paused rebase can also be resumed from **Development**.
+
+From a feature checkout, run the following commands in order. Pause for review after publishing.
+
+```sh
+bonafile rebase --preview main
+bonafile rebase main
+bonafile rebase --publish
+bonafile reviews
+# After the branch approves the replacement history
+bonafile rebase --continue
+```
+
+Selecting the current branch replays only unpublished work onto its latest accepted history. For example, on main, `bonafile rebase main` completes locally without a vote.
+
+Selecting another branch prepares a replacement history from its accepted commits plus the current branch’s accepted patches since the common ancestor. Bonafile replays private local commits last and excludes them from the proposal. The branch’s usual commit proposer can request review. Once a majority approves, the contract switches history automatically. Use `--continue` to sync the proposing checkout. Other clean checkouts can run `bonafile update`. Older contracts require a new deployment for shared rebase reviews.
+
+If two commits change the same path, Bonafile pauses with the new base in the working tree. Run `bonafile rebase --status` to list conflicts. Give one choice per checkout-relative path in a single command.
+
+```sh
+bonafile rebase --continue --ours README.md --theirs logo.png --manual src/main.go
+```
+
+- `--ours` keeps the new base. `--theirs` takes the replayed version. For `--manual`, edit the file on disk before continuing.
+- `--skip` omits the current patch’s changes. A skipped accepted commit retains an empty entry for its author.
+- `--abort` restores the pre-rebase checkout and reports the backup path for displaced edits. It cannot withdraw a submitted review or reverse a vote.
+- `bonafile reflog` lists previous local revisions. Use `bonafile rebase --restore 1` with the desired entry number. Restoration requires the original patch data, including any referenced IPFS objects, and saves the current revision first.
 
 ### Wallet and token distribution
 
@@ -222,7 +273,7 @@ The browser app reads its contract address, ABI, and chain ID at build time. Whe
 Start the Hardhat local node, deploy the current contracts, and optionally fund a wallet:
 
 ```sh
-./scripts/test-local.sh [0xYourWalletAddress]
+./scripts/test-local.sh  # optionally append your wallet address
 ```
 
 The script starts or reuses `http://127.0.0.1:8545`, deploys a fresh local contract deployment, and writes a manifest under `src/contracts/deployments/`. An optional address receives 1,000 local test ETH. Add a wallet network with chain ID `31337` and RPC `http://127.0.0.1:8545`. Run `./scripts/install.sh` after starting the local chain to build the browser app with that deployment.
@@ -243,7 +294,7 @@ npm --prefix src/webapp run build
 npm --prefix src/contracts ci
 npm --prefix src/contracts test
 npm --prefix src/contracts run compile
-bash -n scripts/*.sh
+for script in scripts/*.sh; do bash -n "$script"; done
 ```
 
 The web app's local development server runs at `http://127.0.0.1:5173` and proxies `/api` to the default local API at `http://127.0.0.1:8000`:
@@ -265,6 +316,42 @@ npm --prefix src/webapp start
    ```
 
 The deployment script writes a JSON manifest under `src/contracts/deployments/` containing the deployed address, chain ID, and ABI. Configure the CLI with `BONAFILE_CONTRACT_DEPLOYMENT` and `BONAFILE_CHAIN_RPC`. Rebuild the browser app with the matching manifest values before serving or publishing it.
+
+## Recovery and troubleshooting
+
+Start with `bonafile status`, `bonafile diff`, and `bonafile diff --staged`. Stage, unstage, restore, diff, and blame resolve file arguments from the directory where you run the command. The `--all` flag applies to the entire checkout. For update conflicts, use the checkout-relative paths printed in the error.
+
+### Recover discarded files
+
+`bonafile restore --staged path` keeps your working files. `bonafile restore --discard path` replaces working files with their staged versions and prints the location of displaced files. Each discard that changes the checkout gets a separate directory under `.patches/recovery/`. To find a previous copy, run this from the checkout root.
+
+```sh
+find .patches/recovery -type f
+```
+
+For example, to recover `src/main.go`, replace `discard-123` with the directory from the command output. Compare the files before copying.
+
+```sh
+diff -u src/main.go .patches/recovery/discard-123/files/src/main.go
+cp -i .patches/recovery/discard-123/files/src/main.go src/main.go
+bonafile diff src/main.go
+```
+
+These local copies persist until you remove them. They are excluded from project snapshots. A previously absent file has no old bytes to save. This feature covers successful worktree discards made with this version. Keep independent backups of unpublished work.
+
+### Checkout, clone, and update
+
+- **Branch switch blocked** — Check staged and unstaged edits. Commit work you want to keep. Unstaging alone leaves the working edits in place.
+- **Missing registry entry** — Run `bonafile status` inside the original checkout to reconnect its intact `.patches` metadata. If you deleted the entire checkout, run `bonafile clone ProjectName` from its parent. This retrieves accepted history only.
+- **Destination already exists** — Inspect that directory before continuing. Move it aside or choose another parent. A downloaded ZIP contains project files without the local commit queue.
+- **Update conflict** — Run from the checkout root. For example, `bonafile update --ours src/a.go --theirs src/b.go` keeps your copy of the first file and takes the accepted version of the second. Use `--delete` only for paths you intend to remove.
+- **Interrupted operation** — Stop further writes and copy the checkout, including `.patches`, to a safe location. If rollback failed, the error identifies a sibling `.bonafile-update-*` directory. Inspect `previous/` for displaced files. After a crash, inspect any remaining staging directory before retrying. Automatic rollback handles returned errors and cannot guarantee recovery from power loss.
+
+### Services and network
+
+- **Old command or unknown API route** — Check `type -a bonafile`. Stop the Bonafile row in `bonafile services`, run `./scripts/install.sh` from the source repository, run `hash -r` in Bash, and start the row again.
+- **Missing project or wallet network mismatch** — Check `bonafile projects`, your deployment manifest, and the wallet chain ID. Running `test-local.sh` deploys fresh contracts even on an existing node. To fund an existing local deployment without redeploying, run `node src/contracts/scripts/fund-local-account.js YOUR_ADDRESS` from the source root.
+- **History unavailable** — Check the local app and project rows in `bonafile services`. If the node lacks a patch, another peer with that patch can enable seeding. A transaction receipt alone cannot recover missing IPFS content.
 
 ## Current scope and limitations
 

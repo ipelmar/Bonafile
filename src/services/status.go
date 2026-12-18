@@ -19,11 +19,21 @@ const (
 )
 
 func (c *Controller) Status(ctx context.Context) []Status {
-	clientPID, clientProcess, _ := c.process.Status(Service)
-	status := Status{Name: Service, Label: "Bonafile", Running: clientProcess}
-	if clientProcess {
+	clientPID, managed, processErr := c.process.Status(Service)
+	endpoint := c.probeClient(ctx)
+	status := Status{Name: Service, Label: "Bonafile", Running: endpoint.bonafile || managed}
+	switch {
+	case endpoint.bonafile && managed && (endpoint.pid == 0 || endpoint.pid == clientPID):
 		status.Details = fmt.Sprintf("local app http://%s · PID %d", c.options.ListenAddress, clientPID)
-	} else {
+	case endpoint.bonafile:
+		status.Details = fmt.Sprintf("local app http://%s · already listening outside this menu", c.options.ListenAddress)
+	case managed:
+		status.Details = fmt.Sprintf("PID %d · API not responding at %s", clientPID, c.options.ListenAddress)
+	case endpoint.occupied:
+		status.Details = fmt.Sprintf("address %s occupied · API not verified", c.options.ListenAddress)
+	case processErr != nil:
+		status.Details = "could not read local API process state"
+	default:
 		status.Details = "local API stopped"
 	}
 	statuses := []Status{status}

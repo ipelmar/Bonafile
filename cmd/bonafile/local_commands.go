@@ -14,6 +14,34 @@ import (
 	"github.com/ipelmar/bonafile/src/project"
 )
 
+// Resolve shell arguments against the invocation directory. The project API
+// uses checkout-relative paths even when the command runs in a subdirectory.
+func checkoutPaths(args []string) ([]string, error) {
+	if len(args) == 0 {
+		return nil, nil
+	}
+	_, root, err := currentProject()
+	if err != nil {
+		return nil, err
+	}
+	paths := make([]string, 0, len(args))
+	for _, arg := range args {
+		if arg == "" {
+			return nil, errors.New("empty path; specify a file or folder")
+		}
+		absolute, err := filepath.Abs(arg)
+		if err != nil {
+			return nil, err
+		}
+		rel, err := filepath.Rel(root, absolute)
+		if err != nil || !filepath.IsLocal(rel) {
+			return nil, fmt.Errorf("%q is outside this checkout", arg)
+		}
+		paths = append(paths, filepath.ToSlash(rel))
+	}
+	return paths, nil
+}
+
 func runDiff(ctx context.Context, service *project.Service, args []string, rpcEndpoint string, client *http.Client, stdout, stderr io.Writer) error {
 	flags := flag.NewFlagSet("bonafile diff", flag.ContinueOnError)
 	flags.SetOutput(stderr)
@@ -26,7 +54,10 @@ func runDiff(ctx context.Context, service *project.Service, args []string, rpcEn
 	if err != nil {
 		return err
 	}
-	paths := flags.Args()
+	paths, err := checkoutPaths(flags.Args())
+	if err != nil {
+		return err
+	}
 	var diffs []project.FileDiff
 	if *commitCID != "" {
 		if *staged {
@@ -58,8 +89,7 @@ func runDiff(ctx context.Context, service *project.Service, args []string, rpcEn
 		selected := diffs[:0]
 		for _, diff := range diffs {
 			for _, path := range paths {
-				path = filepath.ToSlash(filepath.Clean(path))
-				if path == diff.Path || strings.HasPrefix(diff.Path, strings.TrimSuffix(path, "/")+"/") {
+				if path == "." || path == diff.Path || strings.HasPrefix(diff.Path, strings.TrimSuffix(path, "/")+"/") {
 					selected = append(selected, diff)
 					break
 				}
@@ -100,7 +130,11 @@ func runBlame(ctx context.Context, service *project.Service, args []string, rpcE
 	if err != nil {
 		return err
 	}
-	lines, err := service.HistoryBlame(ctx, history, filepath.ToSlash(filepath.Clean(args[0])))
+	paths, err := checkoutPaths(args)
+	if err != nil {
+		return err
+	}
+	lines, err := service.HistoryBlame(ctx, history, paths[0])
 	if err != nil {
 		return err
 	}
@@ -154,6 +188,9 @@ func runRestore(ctx context.Context, service *project.Service, args []string, st
 	if !*all && len(paths) == 0 {
 		return errors.New("usage: bonafile restore [--staged] [--all | paths…]")
 	}
+	if *staged && *discard {
+		return errors.New("choose either --staged to unstage or --discard to discard edits")
+	}
 	if !*staged && !*discard {
 		return errors.New("restoring worktree files discards edits; add --discard to confirm")
 	}
@@ -161,8 +198,16 @@ func runRestore(ctx context.Context, service *project.Service, args []string, st
 	if err != nil {
 		return err
 	}
-	if err := service.Restore(ctx, name, paths, *all, *staged); err != nil {
+	paths, err = checkoutPaths(paths)
+	if err != nil {
 		return err
+	}
+	recovery, err := service.RestoreWithBackup(ctx, name, paths, *all, *staged)
+	if err != nil {
+		return err
+	}
+	if recovery != "" {
+		fmt.Fprintf(stdout, "Previous files saved in %s\n", recovery)
 	}
 	verb := "Restored worktree"
 	if *staged {

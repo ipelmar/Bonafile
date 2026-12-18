@@ -20,7 +20,6 @@ export default function CommitHistory({ name, contract, refreshKey = 0 }) {
   useEffect(() => {
     let active = true;
     async function load() {
-      setLoading(true);
       setError('');
       try {
         const cids = await contract.getChangesOrProposals(name, true);
@@ -51,7 +50,7 @@ export default function CommitHistory({ name, contract, refreshKey = 0 }) {
   }
 
   return (
-    <PixelPanel className='commit-history'>
+    <PixelPanel order={4} className='commit-history'>
       <div className='worktree-heading'>
         <h2><PixelIcon name='commit' size={23} /> Commit history</h2>
         <small className='commit-history-count'>{commits.length}</small>
@@ -59,7 +58,7 @@ export default function CommitHistory({ name, contract, refreshKey = 0 }) {
       {error && <p role='alert' className='worktree-unstaged'>{error}</p>}
       {loading && <p role='status'>Loading commit history…</p>}
       {!loading && !error && commits.length === 0 && <p>No commits yet.</p>}
-      <ol className='commit-graph' aria-label='Commit graph'>
+      <ol className={loading ? 'commit-graph' : 'commit-graph content-ready'} aria-label='Commit graph'>
         {commits.map((commit, index) => (
           <li className={`commit-graph-row${commit.mergeParent ? ' is-merge' : ''}${index === 0 ? ' is-head' : ''}`} key={commit.cid}>
             <svg className='commit-graph-lanes' viewBox='0 0 52 64' preserveAspectRatio='none' aria-hidden='true' focusable='false'>

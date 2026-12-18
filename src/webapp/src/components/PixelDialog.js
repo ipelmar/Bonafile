@@ -1,9 +1,34 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { createPortal } from 'react-dom';
 
+export function useDialogMotion() {
+  const reduced = useReducedMotion();
+  return {
+    backdrop: {
+      initial: { opacity: 0 }, animate: { opacity: 1 },
+      transition: { duration: 0.18 },
+    },
+    panel: {
+      initial: reduced ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.965 },
+      animate: { opacity: 1, y: 0, scale: 1 },
+      transition: { duration: 0.27, ease: [0.2, 0.75, 0.25, 1] },
+    },
+  };
+}
+
 export default function PixelDialog({ title, onClose, children, className = '', headerActions = null, portal = false, closeOnLeft = false, backdropClassName = '' }) {
-  const reduceMotion = useReducedMotion();
+  const { backdrop, panel } = useDialogMotion();
+  const dialogRef = useRef(null);
+
+  useEffect(() => {
+    const element = dialogRef.current;
+    const previous = document.activeElement;
+    if (!element.contains(previous)) element.focus({ preventScroll: true });
+    return () => {
+      if (previous?.isConnected && !element.contains(previous)) previous.focus({ preventScroll: true });
+    };
+  }, []);
 
   useEffect(() => {
     const closeOnEscape = event => {
@@ -17,18 +42,18 @@ export default function PixelDialog({ title, onClose, children, className = '', 
     <motion.div
       className={`pixel-dialog-backdrop ${backdropClassName}`.trim()}
       onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}
-      initial={reduceMotion ? false : { opacity: 0 }}
-      animate={{ opacity: 1 }}
+      {...backdrop}
       exit={{ opacity: 0 }}
     >
       <motion.section
+        ref={dialogRef}
+        tabIndex={-1}
         role='dialog'
         aria-modal='true'
         aria-labelledby='pixel-dialog-title'
         className={`pixel-dialog worktree-panel ${className}`}
         onMouseDown={event => event.stopPropagation()}
-        initial={reduceMotion ? false : { opacity: 0, y: 12, scale: 0.98 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
+        {...panel}
         exit={{ opacity: 0, y: 8 }}
       >
         <header className='worktree-heading'>

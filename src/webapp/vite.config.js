@@ -15,7 +15,7 @@ export default defineConfig(({ command }) => ({
   build: { outDir: process.env.BUILD_PATH || 'build', emptyOutDir: true },
   server: {
     host: '127.0.0.1',
-    proxy: { '/api': DEFAULT_LOCAL_API_BASE },
+    proxy: { '/api': { target: DEFAULT_LOCAL_API_BASE, ws: true } },
   },
   test: {
     environment: 'jsdom',

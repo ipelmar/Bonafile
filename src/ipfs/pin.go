@@ -51,8 +51,9 @@ func (k *Kubo) IsPinned(ctx context.Context, cid string) (bool, error) {
 		return false, errors.New("expected a bare IPFS content identifier")
 	}
 	resp, err := k.request(ctx, "pin/ls", url.Values{
-		"arg":  {"/ipfs/" + cid},
-		"type": {"recursive"},
+		"arg":     {"/ipfs/" + cid},
+		"type":    {"recursive"},
+		"offline": {"true"},
 	}, nil, "")
 	if err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "not pinned") {

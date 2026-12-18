@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { formatAddress } from '../utils/formatAddress';
 import AddressAvatar from './AddressAvatar';
 import PixelIcon from './PixelIcon';
-import { PixelButton } from './PixelUI';
+import { EntranceBox, PixelButton } from './PixelUI';
 import { DISTRIBUTION_CLOCK_INTERVAL_MS, SECONDS_PER_DAY, SECONDS_PER_HOUR, SECONDS_PER_MINUTE } from '../utils/constants';
 
 export default function TokenDistributionPanel({
@@ -49,16 +49,16 @@ export default function TokenDistributionPanel({
   return (
     <div className='lineShorter'>
       {distributionCountdown && (
-        <div className='distributionData round-countdown' aria-live='off'>
+        <EntranceBox as='div' order={1} className='distributionData round-countdown' aria-live='off'>
           <PixelIcon name='clock' size={24} />
           <div className='round-countdown-copy'>
             <span>Round closes in</span>
             <time dateTime={`PT${Math.ceil(distributionSeconds)}S`}>{distributionCountdown}</time>
           </div>
-        </div>
+        </EntranceBox>
       )}
 
-      <div className='distributionData'>
+      <EntranceBox as='div' order={2} className='distributionData'>
         {distributionCountdown && (
           <>
             <div className='divLinesDistributionData'>
@@ -84,9 +84,9 @@ export default function TokenDistributionPanel({
           <span className='distributionBalance'>Total Tokens</span>
           <span className='distributionBalanceBalance'>{distribution.totalTokens}</span>
         </div>
-      </div>
+      </EntranceBox>
 
-      <div className='distribution'>
+      <EntranceBox as='div' order={3} className='distribution'>
         <header className='distribution-heading'>
           <h2>Token distribution</h2>
           <span className={`distribution-status ${distributionCountdown ? 'is-open' : claimingCountdown && distribution.lastDistributionTime <= time ? 'is-claiming' : ''}`}>
@@ -156,7 +156,7 @@ export default function TokenDistributionPanel({
             )}
           </div>
         )}
-      </div>
+      </EntranceBox>
     </div>
   );
 }

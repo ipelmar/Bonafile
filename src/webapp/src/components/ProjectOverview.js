@@ -1,3 +1,4 @@
+import { EntranceBox } from './PixelUI';
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import AddressAvatar from './AddressAvatar';
@@ -19,7 +20,7 @@ function TeamMember({ member, role, featured = false, onOpen }) {
 
 export default function ProjectOverview({ name, description, changes = [], participants = [], maintainer }) {
   const navigate = useNavigate();
-  const [repository, branch = 'main'] = name.split('@', 2);
+  const [repository] = name.split('@', 2);
   const maintainerAddress = maintainer || participants[0]?.address || '';
   const maintainerMember = participants.find(person => person.address.toLowerCase() === maintainerAddress.toLowerCase())
     || (maintainerAddress ? { address: maintainerAddress } : null);
@@ -28,20 +29,19 @@ export default function ProjectOverview({ name, description, changes = [], parti
 
   return (
     <section className='project-overview' aria-label='Project overview'>
-      <article className='project-about-card'>
+      <EntranceBox as="article" order={1} className='project-about-card'>
         <header className='project-about-heading'>
           <div className='project-card-kicker'><PixelIcon name='project' size={19} /> Repository</div>
         </header>
         <h2 title={repository}>{repository}</h2>
         <p className='project-description'>{description || 'No description.'}</p>
         <div className='project-stats'>
-          <span><PixelIcon name='branch' /><strong>{branch}</strong><small>branch</small></span>
           <span><PixelIcon name='commit' /><strong>{changes.length}</strong><small>{changes.length === 1 ? 'revision' : 'revisions'}</small></span>
           <span><PixelIcon name='team' /><strong>{participants.length}</strong><small>{participants.length === 1 ? 'member' : 'members'}</small></span>
         </div>
-      </article>
+      </EntranceBox>
 
-      <article className='project-people-card'>
+      <EntranceBox as="article" order={2} className='project-people-card'>
         <header className='project-team-heading'>
           <div className='project-card-kicker'><PixelIcon name='team' size={19} /> Project team</div>
           <span className='project-team-count'>{participants.length}</span>
@@ -61,7 +61,7 @@ export default function ProjectOverview({ name, description, changes = [], parti
             </ul>
           </details>
         )}
-      </article>
+      </EntranceBox>
     </section>
   );
 }

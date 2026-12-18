@@ -49,10 +49,17 @@ func (c *Controller) SelectedProjects() ([]string, error) {
 
 func (c *Controller) setService(ctx context.Context, enable bool) (string, error) {
 	if enable {
+		endpoint := c.probeClient(ctx)
+		if endpoint.bonafile {
+			return fmt.Sprintf("Bonafile is already serving at http://%s.", c.options.ListenAddress), nil
+		}
+		if endpoint.occupied {
+			return "", portInUse(c.options.ListenAddress)
+		}
 		if _, running, err := c.process.Status(Service); err != nil {
 			return "", err
 		} else if running {
-			return "Bonafile is already running.", nil
+			return "", fmt.Errorf("Bonafile has a managed process but its API is not responding at %s", c.options.ListenAddress)
 		}
 		webDirectory, err := c.prepareWebDirectory(ctx)
 		if err != nil {
@@ -61,26 +68,30 @@ func (c *Controller) setService(ctx context.Context, enable bool) (string, error
 		if err := c.ensureIPFS(ctx); err != nil {
 			return "", err
 		}
-		cid, err := c.site.Publish(ctx, webDirectory)
-		if err != nil {
-			return "", fmt.Errorf("publish web app to IPFS: %w", err)
-		}
 		selections, err := loadSelections(c.selections)
 		if err != nil {
 			return "", err
+		}
+		cid, err := c.site.CurrentCID()
+		if err != nil {
+			return "", err
+		}
+		if selections.WebApp && cid == "" {
+			cid, err = c.site.Publish(ctx, webDirectory)
+			if err != nil {
+				return "", fmt.Errorf("publish web app to IPFS: %w", err)
+			}
 		}
 		if selections.WebApp {
 			if _, err := c.site.Support(ctx, true); err != nil {
 				return "", fmt.Errorf("pin web app on this node: %w", err)
 			}
-		} else if err := c.unpinIfPinned(ctx, cid); err != nil {
-			return "", fmt.Errorf("leave web app unseeded: %w", err)
 		}
 		executable, err := os.Executable()
 		if err != nil {
 			return "", err
 		}
-		pid, err := c.startClient(executable, webDirectory, cid)
+		pid, err := c.startClient(ctx, executable, webDirectory, cid)
 		if err != nil {
 			return "", err
 		}
@@ -90,7 +101,15 @@ func (c *Controller) setService(ctx context.Context, enable bool) (string, error
 		}
 		return message, nil
 	}
-	_, err := c.process.Stop(Service)
+	endpoint := c.probeClient(ctx)
+	pid, managed, err := c.process.Status(Service)
+	if err != nil {
+		return "", err
+	}
+	if endpoint.bonafile && (!managed || (endpoint.pid != 0 && endpoint.pid != pid)) {
+		return "", errors.New("Bonafile is already listening outside this menu. Stop it where it was started")
+	}
+	_, err = c.process.Stop(Service)
 	if err != nil {
 		return "", err
 	}
@@ -134,7 +153,7 @@ func (c *Controller) setWebApp(ctx context.Context, enable bool) (string, error)
 			if err != nil {
 				return "", err
 			}
-			pid, err := c.startClient(executable, webDirectory, cid)
+			pid, err := c.startClient(ctx, executable, webDirectory, cid)
 			if err != nil {
 				return "", fmt.Errorf("web app seeded, but the local API could not restart with its IPFS origin enabled: %w", err)
 			}
@@ -167,7 +186,7 @@ func (c *Controller) setWebApp(ctx context.Context, enable bool) (string, error)
 	return "Web app unpinned here; cached copies and other IPFS peers may still serve it.", nil
 }
 
-func (c *Controller) startClient(executable, webDirectory, cid string) (int, error) {
+func (c *Controller) startClient(ctx context.Context, executable, webDirectory, cid string) (int, error) {
 	arguments := []string{
 		"--ipfs-api", c.options.Endpoint,
 		"--listen", c.options.ListenAddress,
@@ -177,7 +196,18 @@ func (c *Controller) startClient(executable, webDirectory, cid string) (int, err
 		"--web-origins", strings.Join(webOriginsForCID(cid, c.options.WebOrigins), ","),
 		"run-client",
 	}
-	return c.process.Start(Service, executable, arguments)
+	pid, err := c.process.Start(Service, executable, arguments)
+	if err != nil {
+		return 0, err
+	}
+	if err := c.waitForClient(ctx, pid); err != nil {
+		if current, running, _ := c.process.Status(Service); running && current == pid {
+			_, stopErr := c.process.Stop(Service)
+			err = errors.Join(err, stopErr)
+		}
+		return 0, fmt.Errorf("%w; see %s", err, c.process.LogPath(Service))
+	}
+	return pid, nil
 }
 
 func webOriginsForCID(cid string, configured []string) []string {

@@ -114,6 +114,9 @@ func (s *Service) Save(ctx context.Context, name string, cids []string) (int, er
 	if err != nil {
 		return 0, err
 	}
+	if err := requireWritable(d); err != nil {
+		return 0, err
+	}
 	workspace, err := s.resolveWorkspace(d.Path)
 	if err != nil {
 		return 0, err

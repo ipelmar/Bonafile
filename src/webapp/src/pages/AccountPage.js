@@ -6,7 +6,7 @@ import { motion, useReducedMotion } from 'framer-motion';
 import HomeSvg from '../assets/home.svg?react';
 import AddressAvatar from '../components/AddressAvatar';
 import PixelIcon from '../components/PixelIcon';
-import { pixelMotion } from '../components/PixelUI';
+import { EntranceBox, pixelMotion } from '../components/PixelUI';
 import HelpButton from '../components/HelpButton';
 import { localAPI } from '../utils/localAPI';
 import { canonicalAddress, formatAddress } from '../utils/formatAddress';
@@ -208,31 +208,24 @@ const AccountPage = () => {
         setEditing(false);
     };
 
-    const pageMotion = reduceMotion ? {} : {
-        initial: { opacity: 0, y: 8 },
-        animate: { opacity: 1, y: 0 },
-        transition: { duration: 0.22, ease: 'easeOut' },
-    };
-
     return (
         <div className='background account-background'>
-            <motion.main className='DistributionAndDev account-workspace' {...pageMotion}>
+            <main className='DistributionAndDev account-workspace'>
                 <div className='accountDiv'>
-                    <motion.section className='account-banner-card' style={profile.banner ? { backgroundImage: `linear-gradient(90deg, #171b19bb, #171b1930), url("${profile.banner}")` } : undefined}
-                        {...(reduceMotion ? {} : { initial: { opacity: 0, y: 7 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.2 } })}>
+                    <EntranceBox order={0} className='account-banner-card' style={profile.banner ? { backgroundImage: `linear-gradient(90deg, #171b19bb, #171b1930), url("${profile.banner}")` } : undefined}>
                         {!profile.banner && <span className='account-banner-grid' />}
                         <span className='account-banner-label'>BONAFILE CONTRIBUTOR</span>
                         {isOwnProfile && !editing && <button type='button' className='account-edit-button' onClick={startEditing}><PixelIcon name='edit' size={15} /> Edit profile</button>}
-                    </motion.section>
+                    </EntranceBox>
 
-                    <motion.section className='account-identity-card account-mini-card' {...(reduceMotion ? {} : { initial: { opacity: 0, y: 7 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.2, delay: 0.025 } })}>
+                    <EntranceBox order={1} className='account-identity-card account-mini-card'>
                         <AddressAvatar address={normalizedAddress} size={64} />
                         <div className='account-identity-copy'>
                             <span className='account-identity-label'>WALLET ADDRESS</span>
                             <h1 title={normalizedAddress}>{shortAddress}</h1>
                             <code className='account-full-address'>{normalizedAddress}</code>
                         </div>
-                    </motion.section>
+                    </EntranceBox>
 
                     {editing ? (
                         <form className='account-profile-form' onSubmit={saveProfile}>
@@ -253,10 +246,10 @@ const AccountPage = () => {
                             </div>
                         </form>
                     ) : (
-                        <motion.section className='account-bio-card account-mini-card' {...(reduceMotion ? {} : { initial: { opacity: 0, y: 7 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.2, delay: 0.05 } })}>
+                        <EntranceBox order={2} className='account-bio-card account-mini-card'>
                             <h2><PixelIcon name='person' size={16} /> About</h2>
                             <p>{profile.bio || (isOwnProfile ? 'Add a short bio to your profile.' : 'No bio added yet.')}</p>
-                        </motion.section>
+                        </EntranceBox>
                     )}
 
                     <nav className='account-nav-actions'>
@@ -267,13 +260,13 @@ const AccountPage = () => {
                     </nav>
 
                     <section className='account-stats-grid'>
-                        <div className='account-stat-card'><small>PROJECTS</small><strong>{activityLoading || activityError ? '—' : projects.length}</strong></div>
-                        <div className='account-stat-card'><small>COMMITS</small><strong>{activityLoading || activityError ? '—' : summary.commits}</strong></div>
-                        {isOwnProfile && <div className='account-stat-card'><small>CHECKOUTS HERE</small><strong>{nodeInfoLoading ? '—' : localProjectNames.length}</strong></div>}
-                        {isOwnProfile && <div className='account-stat-card'><small>SEEDED HERE</small><strong>{nodeInfoLoading ? '—' : nodeInfo.seededProjects.length}</strong></div>}
+                        <EntranceBox as='div' order={2} className='account-stat-card'><small>PROJECTS</small><strong>{activityLoading || activityError ? '—' : projects.length}</strong></EntranceBox>
+                        <EntranceBox as='div' order={3} className='account-stat-card'><small>COMMITS</small><strong>{activityLoading || activityError ? '—' : summary.commits}</strong></EntranceBox>
+                        {isOwnProfile && <EntranceBox as='div' order={4} className='account-stat-card'><small>CHECKOUTS HERE</small><strong>{nodeInfoLoading ? '—' : localProjectNames.length}</strong></EntranceBox>}
+                        {isOwnProfile && <EntranceBox as='div' order={5} className='account-stat-card'><small>SEEDED HERE</small><strong>{nodeInfoLoading ? '—' : nodeInfo.seededProjects.length}</strong></EntranceBox>}
                     </section>
 
-                    <section className='account-projects-section'>
+                    <EntranceBox order={5} className='account-projects-section'>
                         <header className='account-projects-heading'>
                             <h2><PixelIcon name='folder' size={19} /> Projects</h2>
                             <span>{projects.length} repositories</span>
@@ -286,7 +279,7 @@ const AccountPage = () => {
                             <div className='projectsBoxesAccount'>
                                 {projects.map((project, index) => (
                                     <motion.button type='button' onClick={() => navigate(`/project/${encodeURIComponent(project.name)}`)} key={project.name} className='projectBoxAccount'
-                                        initial={reduceMotion ? false : { opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.16, delay: reduceMotion ? 0 : Math.min(index * 0.035, 0.2) }}
+                                        style={{ '--reveal-index': Math.min(index, 4) }} transition={pixelMotion}
                                         whileHover={reduceMotion ? undefined : { y: -2, transition: pixelMotion }} whileTap={reduceMotion ? undefined : { y: 0, scale: 0.97, transition: pixelMotion }}>
                                         <span className='account-project-title'><PixelIcon name='folder' size={17} /><strong title={project.name}>{privateLabel(project.name)}{isPrivateProject(project.name) && <> · Private</>}</strong></span>
                                         <span className='account-project-metrics'>
@@ -301,9 +294,9 @@ const AccountPage = () => {
                         ) : (
                             <p className='account-activity-empty account-empty-card'>No project activity yet.</p>
                         )}
-                    </section>
+                    </EntranceBox>
 
-                    {isOwnProfile && <section className='account-node-section'>
+                    {isOwnProfile && <EntranceBox order={6} className='account-node-section'>
                         <header className='account-projects-heading'><h2><PixelIcon name='sparkle' size={18} /> Your local node</h2><span>Visible to you on this device</span></header>
                         <div className='account-node-grid'>
                             <div className='account-node-card'><small>NODE ID</small><code title={nodeInfo.nodeId}>{nodeInfoLoading ? 'Checking…' : nodeInfo.nodeId || 'Node unavailable'}</code></div>
@@ -315,9 +308,9 @@ const AccountPage = () => {
                                     : <span>No projects are being seeded here.</span>}</div>
                             </div>
                         </div>
-                    </section>}
+                    </EntranceBox>}
                 </div>
-            </motion.main>
+            </main>
         </div>
     );
 };

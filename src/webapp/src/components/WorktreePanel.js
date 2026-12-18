@@ -1,59 +1,16 @@
 import { PixelPanel, PixelButton } from './PixelUI';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { localAPI } from '../utils/localAPI';
 import { historyHash } from '../utils/historyHash';
 import { useWallet } from '../utils/WalletContext';
+import RebaseDialog from './RebaseDialog';
 import PixelDialog from './PixelDialog';
 import PixelIcon from './PixelIcon';
+import ChangeTree, { buildTree } from './ChangeTree';
 import UnifiedDiff from './UnifiedDiff';
 
-function ChangeList({ title, changes, action, busy, onApply, onDiff, staged }) {
-  const [selected, setSelected] = useState([]);
-  const paths = selected.filter(path => changes.some(change => change.path === path));
-
-  function toggle(path) {
-    setSelected(current => current.includes(path)
-      ? current.filter(entry => entry !== path)
-      : [...current, path]);
-  }
-
-  function apply(all) {
-    onApply(paths, all);
-    setSelected([]);
-  }
-
-  return (
-    <section className='worktree-list'>
-      <h3 className='panel-subheading'><PixelIcon name={staged ? 'commit' : 'folder'} size={18} /> {title} <small>({changes.length})</small></h3>
-      {changes.length > 0 && (
-        <>
-          <ul>
-            {changes.map(({ path, kind, directory }) => (
-              <li key={path}>
-                <label className={staged ? 'worktree-staged' : 'worktree-unstaged'}>
-                  <input type='checkbox' checked={paths.includes(path)} onChange={() => toggle(path)} />
-                  <span>{path}{directory ? '/' : ''}</span>
-                  <small>{kind}</small>
-                </label>
-              </li>
-            ))}
-          </ul>
-          <div className='worktree-actions'>
-            <PixelButton type='button' disabled={busy || paths.length === 0} onClick={() => apply(false)}>
-              {action} selected
-            </PixelButton>
-            <PixelButton type='button' disabled={busy} onClick={() => apply(true)}>{action} all</PixelButton>
-            <PixelButton type='button' disabled={busy || paths.length === 0} onClick={() => onDiff(paths)}>Diff selected</PixelButton>
-            <PixelButton type='button' disabled={busy} onClick={() => onDiff([])}>Diff all</PixelButton>
-          </div>
-        </>
-      )}
-    </section>
-  );
-}
-
-export default function WorktreePanel({ name, contract, onPublish, onUpdate }) {
+export default function WorktreePanel({ name, refreshKey, contract, onPublish, onUpdate }) {
   const { account } = useWallet();
   const reduceMotion = useReducedMotion();
   const reviewWorkflow = typeof contract?.proposeBranchCommit === 'function';
@@ -66,6 +23,7 @@ export default function WorktreePanel({ name, contract, onPublish, onUpdate }) {
   const [busy, setBusy] = useState(false);
   const [commitDialog, setCommitDialog] = useState(false);
   const [amendCommit, setAmendCommit] = useState(false);
+  const [choosing, setChoosing] = useState(false);
   const [diffView, setDiffView] = useState(null);
 
   const refresh = useCallback(async () => {
@@ -93,7 +51,7 @@ export default function WorktreePanel({ name, contract, onPublish, onUpdate }) {
     refresh();
     window.addEventListener('focus', refresh);
     return () => window.removeEventListener('focus', refresh);
-  }, [refresh]);
+  }, [refresh, refreshKey]);
 
   const run = async action => {
     setBusy(true);
@@ -149,6 +107,14 @@ export default function WorktreePanel({ name, contract, onPublish, onUpdate }) {
   }
 
   const status = worktree?.status;
+  const staged = useMemo(() => buildTree(status?.staged), [status?.staged]);
+  const unstaged = useMemo(() => buildTree(status?.unstaged), [status?.unstaged]);
+
+  function startCommit() {
+    setChoosing(false);
+    setAmendCommit(false);
+    setCommitDialog(true);
+  }
   const needsUpdate = status && acceptedChanges && (
     acceptedChanges.length !== status.changes.length ||
     acceptedChanges.some((cid, index) => cid !== status.changes[index])
@@ -164,26 +130,24 @@ export default function WorktreePanel({ name, contract, onPublish, onUpdate }) {
       {error && <p role='alert' className='worktree-unstaged'>{error}</p>}
       {!worktree && !error && <p role='status'>Checking local changes…</p>}
       {worktree && !worktree.tracked && <p className='worktree-compact-status'>Not checked out locally.</p>}
-      {status && (
+      {status?.rebase && <>
+        <p>Rebasing onto {status.rebase.onto} · {status.rebase.step}/{status.rebase.total}</p>
+        <RebaseDialog key={name} name={name} branches={[name]} contract={contract} resume onChange={refresh} />
+      </>}
+      {status && !status.rebase && (
         <motion.div className='worktree-loaded-content'
           initial={reduceMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
-          transition={reduceMotion ? { duration: 0 } : { duration: 0.22, ease: 'easeOut' }}>
-          <div className='worktree-columns'>
-          <ChangeList
-            title='Unstaged' changes={status.unstaged} action='Stage' busy={busy}
-            onDiff={paths => showDiff(paths, false)}
-            onApply={(paths, all) => run(() => localAPI('stage_changes', { name, paths, all }))}
-          />
-          <ChangeList
-            title='Staged' changes={status.staged} action='Unstage' busy={busy} staged
-            onDiff={paths => showDiff(paths, true)}
-            onApply={(paths, all) => run(() => localAPI('stage_changes', { name, paths, all, unstage: true }))}
-          />
-          </div>
+          transition={reduceMotion ? { duration: 0 } : { duration: 0.44, ease: [0.25, 0.1, 0.25, 1] }}>
+          <button type='button' className='change-summary' aria-haspopup='dialog' onClick={() => { setDiffView(null); setChoosing(true); }}>
+            <span><PixelIcon name='folder' size={18} /> Choose files</span>
+            <span className='is-unstaged'>{unstaged.leaves.length} unstaged</span>
+            <span className='is-staged'>{staged.leaves.length} staged</span>
+            <PixelIcon name='next' size={13} />
+          </button>
           <div className='worktree-actions worktree-commit-actions'>
             <PixelButton primary type='button' disabled={busy || !status.staged.length}
-              onClick={() => { setAmendCommit(false); setCommitDialog(true); }}>
-              Commit staged ({status.staged.length})
+              onClick={startCommit}>
+              Commit staged ({staged.leaves.length})
             </PixelButton>
             {lastCommit && !lastCommit.cid && (
               <PixelButton type='button' disabled={busy || !status.staged.length}
@@ -203,7 +167,7 @@ export default function WorktreePanel({ name, contract, onPublish, onUpdate }) {
             {reviewWorkflow && !canPropose && (
               <small className='worktree-permission-note'>{name.includes('@') ? 'Maintainer only' : 'Project token holders only'}</small>
             )}
-            <ul>
+            <ul className='local-commit-list'>
               {status.commits.map((commit, index) => (
                 <li className={`worktree-commit${commit.submitted ? ' is-submitted' : ''}`} key={commit.id}>
                   <div className='worktree-commit-copy'>
@@ -232,8 +196,41 @@ export default function WorktreePanel({ name, contract, onPublish, onUpdate }) {
           </section>
         </motion.div>
       )}
+      {choosing && status && (
+        <PixelDialog portal title={diffView?.title || 'Choose files'} className='change-dialog'
+          backdropClassName='change-backdrop'
+          onClose={() => diffView ? setDiffView(null) : setChoosing(false)}>
+          {error && <p role='alert' className='worktree-unstaged'>{error}</p>}
+          <div className='change-columns' hidden={Boolean(diffView)}>
+            <ChangeTree
+              title='Unstaged' tree={unstaged} action='Stage' busy={busy}
+              onDiff={paths => showDiff(paths, false)}
+              onApply={(paths, all) => run(() => localAPI('stage_changes', { name, paths, all }))}
+            />
+            <ChangeTree
+              title='Staged' tree={staged} action='Unstage' busy={busy} staged
+              onDiff={paths => showDiff(paths, true)}
+              onApply={(paths, all) => run(() => localAPI('stage_changes', { name, paths, all, unstage: true }))}
+            />
+          </div>
+          {diffView && <div className='change-diff'><UnifiedDiff files={diffView.files} /></div>}
+          <footer>
+            {diffView ? (
+              <PixelButton onClick={() => setDiffView(null)}>Back to files</PixelButton>
+            ) : (
+              <>
+                <PixelButton onClick={() => setChoosing(false)}>Done</PixelButton>
+                <PixelButton primary disabled={busy || !staged.leaves.length} onClick={startCommit}>
+                  Commit staged ({staged.leaves.length})
+                </PixelButton>
+              </>
+            )}
+          </footer>
+        </PixelDialog>
+      )}
       {commitDialog && (
-        <PixelDialog title={amendCommit ? 'Add to last commit' : 'Commit staged changes'} onClose={() => setCommitDialog(false)}>
+        <PixelDialog portal backdropClassName='change-backdrop' className='commit-form-dialog'
+          title={amendCommit ? 'Add to last commit' : 'Commit staged changes'} onClose={() => setCommitDialog(false)}>
           <form className='pixel-dialog-form' onSubmit={submitCommit}>
             <label>Title
               <input autoFocus required aria-label='Commit title' placeholder='Commit title' value={message}
@@ -250,11 +247,6 @@ export default function WorktreePanel({ name, contract, onPublish, onUpdate }) {
               </PixelButton>
             </div>
           </form>
-        </PixelDialog>
-      )}
-      {diffView && (
-        <PixelDialog title={diffView.title} onClose={() => setDiffView(null)} className='worktree-diff-dialog'>
-          <UnifiedDiff files={diffView.files} />
         </PixelDialog>
       )}
     </PixelPanel>

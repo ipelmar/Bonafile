@@ -38,18 +38,21 @@ jobs:
       - name: Vet and build Go client
         run: |
           go vet ./...
+          go test -race ./...
           go build -buildvcs=false ./cmd/bonafile
 
       - name: Build React app
         run: |
           npm --prefix src/webapp ci
+          npm --prefix src/webapp test
           npm --prefix src/webapp run build
 
       - name: Compile smart contracts
         run: |
           npm --prefix src/contracts ci
           npm --prefix src/contracts run compile
+          npm --prefix src/contracts test -- --no-compile
 
       - name: Validate shell scripts
         run: |
-          bash -n scripts/start.sh scripts/test-local.sh scripts/install.sh scripts/cleanup.sh
+          for script in scripts/*.sh; do bash -n "$script"; done

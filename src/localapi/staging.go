@@ -12,6 +12,10 @@ import (
 )
 
 func registerStaging(post registerPOST, service *project.Service) {
+	post("rebase", func(r *http.Request, in input) (response, error) {
+		result, err := service.Rebase(r.Context(), in.Name, project.RebaseRequest{Action: in.RebaseAction, Onto: in.SourceBranch, Accepted: in.Changes, Base: in.SourceChanges, Choices: in.Choices, Revision: in.Revision})
+		return response{"result": result}, err
+	})
 	post("worktree_diff", func(r *http.Request, in input) (response, error) {
 		diffs, err := service.Diff(r.Context(), in.Name, in.Staged)
 		if err != nil {

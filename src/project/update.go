@@ -51,7 +51,7 @@ func (s *Service) Accept(ctx context.Context, name, cid string, remove bool) err
 }
 
 func (s *Service) update(ctx context.Context, dir string, d details, changes []string, resolution Resolution) error {
-	if err := requireActiveCheckout(d); err != nil {
+	if err := requireWritable(d); err != nil {
 		return err
 	}
 	if slices.Equal(d.Changes, changes) {
@@ -114,7 +114,7 @@ func (s *Service) update(ctx context.Context, dir string, d details, changes []s
 	if patch.Equal(local, target) {
 		return writeDetails(dir, d)
 	}
-	return s.replaceCheckout(ctx, dir, d, h, local, target)
+	return s.replaceCheckout(ctx, dir, d, h, local, target, replacementOptions{})
 }
 
 func applyPath(target, source patch.Tree, name string) {

@@ -1,10 +1,11 @@
+import { id } from 'ethers';
 import { useEffect, useRef } from 'react';
 import { liveEventsURL } from '../utils/apiBase';
 import { LIVE_UPDATE_INITIAL_BACKOFF_MS, LIVE_UPDATE_MAX_BACKOFF_MS } from '../utils/constants';
 
 const contractEvents = [
   'BranchCreated', 'RepositoryForked', 'CommitProposed', 'CommitAccepted',
-  'MergeProposed', 'MergeAccepted', 'ReviewVote', 'NewChangeIsMadeToProject',
+  'RebaseProposed', 'RebaseAccepted', 'MergeProposed', 'MergeAccepted', 'ReviewVote', 'NewChangeIsMadeToProject',
   'NewChangeProposalCreated', 'NewVoteForChangeProposal', 'ProjectWentBack',
   'TokensDisributed',
 ];
@@ -18,6 +19,7 @@ export default function useLiveUpdates(name, contract, onChange) {
     let reconnectTimer;
     let reconnectDelay = LIVE_UPDATE_INITIAL_BACKOFF_MS;
     let socket;
+    const topics = new Set([id(name), id(name.split('@')[0])]);
     const repositoryName = name.split('@')[0].toLowerCase();
     const isRelatedProject = value => {
       const candidate = value.toLowerCase();
@@ -25,6 +27,7 @@ export default function useLiveUpdates(name, contract, onChange) {
     };
 
     const notify = event => {
+      if (stopped) return;
       if (!event?.name || isRelatedProject(event.name)) {
         onChangeRef.current(event);
       }
@@ -33,7 +36,10 @@ export default function useLiveUpdates(name, contract, onChange) {
     const connect = () => {
       if (stopped) return;
       socket = new WebSocket(liveEventsURL());
-      socket.onopen = () => { reconnectDelay = LIVE_UPDATE_INITIAL_BACKOFF_MS; };
+      socket.onopen = () => {
+        if (reconnectTimer !== undefined) notify({ type: 'reconnected', name });
+        reconnectDelay = LIVE_UPDATE_INITIAL_BACKOFF_MS;
+      };
       socket.onmessage = message => {
         try { notify(JSON.parse(message.data)); } catch (_) { /* Ignore malformed events. */ }
       };
@@ -48,20 +54,29 @@ export default function useLiveUpdates(name, contract, onChange) {
     connect();
 
     const listeners = [];
-    if (contract?.on) {
-      for (const eventName of contractEvents) {
-        const listener = (...args) => {
-          const values = args.filter(value => typeof value === 'string');
-          if (values.some(isRelatedProject)) {
-            notify({ type: 'contract', name, resource: eventName });
-          }
-        };
-        try {
-          contract.on(eventName, listener);
-          listeners.push([eventName, listener]);
-        } catch (_) { /* This contract deployment may not expose newer events. */ }
-      }
-    }
+    const unsubscribe = async (event, listener) => {
+      try {
+        const remove = contract.off || contract.removeListener;
+        await remove?.call(contract, event, listener);
+      } catch { /* The wallet provider may already be disconnected. */ }
+    };
+    const subscribe = async eventName => {
+      const listener = (...args) => {
+        // Ethers represents indexed Solidity strings as Indexed objects.
+        const related = args.some(value => typeof value === 'string'
+          ? isRelatedProject(value)
+          : topics.has(value?.hash));
+        if (related || eventName === 'TokensDisributed') {
+          notify({ type: 'contract', name, resource: eventName });
+        }
+      };
+      try {
+        await contract.on(eventName, listener);
+      } catch { return; } // Older deployments can lack these events.
+      if (stopped) await unsubscribe(eventName, listener);
+      else listeners.push([eventName, listener]);
+    };
+    if (contract?.on) contractEvents.forEach(subscribe);
 
     return () => {
       stopped = true;
@@ -70,10 +85,7 @@ export default function useLiveUpdates(name, contract, onChange) {
         socket.onclose = null;
         socket.close();
       }
-      for (const [eventName, listener] of listeners) {
-        contract.off?.(eventName, listener);
-        if (!contract.off) contract.removeListener?.(eventName, listener);
-      }
+      for (const [event, listener] of listeners) unsubscribe(event, listener);
     };
   }, [name, contract]);
 }

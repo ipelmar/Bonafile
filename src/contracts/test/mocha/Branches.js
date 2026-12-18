@@ -21,6 +21,38 @@ async function repository() {
 }
 
 describe('Repository reviews', function () {
+  it('reviews a frozen rebase, retaining original parents, authors and competing review records', async function () {
+    const { project, reviewer, maintainer } = await loadFixture(repository);
+    const branch = 'Demo@feature';
+    const base = ['BaseCID'];
+    const original = [...base, 'Feature'];
+    const upstream = [...base, 'Main'];
+    for (const [name, cid] of [[branch, 'Feature'], ['Demo', 'Main']]) {
+      await project.proposeBranchCommit(name, cid, historyHash(base));
+      await project.connect(reviewer).voteForReview(name, cid, true);
+    }
+    const propose = rewritten => project.proposeRebase(branch, 'Demo', 'Plan', rewritten, historyHash(original), historyHash(upstream));
+    await expect(project.connect(reviewer).proposeRebase(branch, 'Demo', 'Plan', ['D'], historyHash(original), historyHash(upstream)))
+      .to.be.revertedWith('Only the branch maintainer can propose commits');
+    await expect(propose([])).to.be.revertedWith('Invalid replay length');
+    await expect(propose(['Main'])).to.be.revertedWith('Invalid or duplicate CID');
+    await project.proposeBranchCommit(branch, 'Other', historyHash(original));
+    await propose(['Replayed']);
+    await project.voteForReview(branch, 'Plan', true);
+    expect((await project.getReview(branch, 'Plan', maintainer.address)).rebase).to.equal(true);
+    expect(await project.getChangesOrProposals(branch, true)).to.deep.equal(original);
+    const plan = await project.getRebase(branch, 'Plan');
+    expect(plan.original).to.deep.equal(original);
+    expect(plan.replacement).to.deep.equal([...upstream, 'Replayed']);
+    await project.connect(reviewer).voteForReview(branch, 'Plan', true);
+    expect(await project.getChangesOrProposals(branch, true)).to.deep.equal(plan.replacement);
+    expect(await project.getChangesOrProposals(branch, false)).to.deep.equal(['Other']);
+    expect((await project.getReview(branch, 'Other', reviewer.address)).stale).to.equal(true);
+    expect(await project.getChangeMaker(branch, 'Replayed')).to.equal(maintainer.address);
+    expect((await project.getCommitParents(branch, 'Replayed')).first).to.equal('Main');
+    expect((await project.getCommitParents(branch, 'Feature')).first).to.equal('BaseCID');
+  });
+
   it('requires independent commit and merge approvals', async function () {
     const { project, reviewer, outsider } = await loadFixture(repository);
     const base = historyHash(['BaseCID']);

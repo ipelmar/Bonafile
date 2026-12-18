@@ -50,6 +50,53 @@ library ChangesLibrary {
         }
     }
 
+    struct RebasePlan {
+        string[] original;
+        string[] replacement;
+        uint common;
+        uint baseLength;
+    }
+
+    function planRebase(changesMap storage self, changesMap storage upstream,
+        RebasePlan storage plan, string[] calldata rewritten) external {
+        string[] memory original = getChangesOrChangeProposals(self, true);
+        string[] memory base = getChangesOrChangeProposals(upstream, true);
+        uint common;
+        while (common < original.length && common < base.length &&
+            keccak256(bytes(original[common])) == keccak256(bytes(base[common]))) ++common;
+        require(common > 0 && common < base.length, "Invalid rebase base");
+        require(rewritten.length == original.length - common, "Invalid replay length");
+        for (uint i = common; i < base.length; ++i) _requireNewCID(self, base[i]);
+        plan.common = common;
+        plan.baseLength = base.length;
+        plan.original = original;
+        plan.replacement = base;
+        for (uint i; i < rewritten.length; ++i) {
+            _requireNewCID(self, rewritten[i]);
+            _requireNewCID(upstream, rewritten[i]);
+            for (uint j; j < i; ++j) {
+                require(keccak256(bytes(rewritten[i])) != keccak256(bytes(rewritten[j])), "Duplicate replay");
+            }
+            plan.replacement.push(rewritten[i]);
+        }
+    }
+
+    // Preserve the former chain of parent links for historical queries.
+    function applyRebase(changesMap storage self, changesMap storage upstream,
+        RebasePlan storage plan, string calldata cid) external {
+        string memory previous = _previous(self, headChangeProposals, cid);
+        self.changes[previous].before = self.changes[cid].before;
+        self.changes[headChanges].before = plan.original[plan.common - 1];
+        for (uint i = plan.common; i < plan.replacement.length; ++i) {
+            string memory next = plan.replacement[i];
+            Change storage original = i < plan.baseLength
+                ? upstream.changes[next]
+                : self.changes[plan.original[plan.common + i - plan.baseLength]];
+            _append(self, next, original.changeMaker);
+            self.changes[next].mergeBefore = original.mergeBefore;
+        }
+    }
+
     function _append(changesMap storage self, string memory cid, address author) private {
         _requireNewCID(self, cid);
         string memory previous = self.changes[headChanges].before;
@@ -119,7 +166,7 @@ library ChangesLibrary {
     function getChangesOrChangeProposals(
         changesMap storage self,
         bool ChangesOrChangeProposals
-    ) external view returns (string[] memory) {
+    ) public view returns (string[] memory) {
         uint proposalCount = getChangesOrChangeProposalsCount(self, ChangesOrChangeProposals);
         string[] memory returnedList = new string[](proposalCount);
 

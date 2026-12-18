@@ -138,10 +138,6 @@ func (s *Service) AttachCheckout(name, workspace string) error {
 	return writeStateFile(dir, "checkout.json", checkoutLocation{Path: workspace})
 }
 
-func (s *Service) register(dir string, d details) error {
-	return s.registerCheckout(dir, d, false)
-}
-
 func (s *Service) registerCheckout(dir string, d details, replaceLocator bool) error {
 	state := filepath.Join(d.Path, ".patches")
 	if err := os.Mkdir(state, 0700); err != nil {

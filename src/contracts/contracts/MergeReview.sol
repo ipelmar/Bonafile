@@ -3,7 +3,7 @@ pragma solidity ^0.8.24;
 
 import "./TokenDistribution.sol";
 
-/// Reviews both individual branch commits and pinned branch merge snapshots.
+/// Reviews commits, merge snapshots and replacement histories for rebases.
 abstract contract MergeReview is TokenDistribution {
     using EnumerableSet for EnumerableSet.AddressSet;
     using ChangesLibrary for ChangesLibrary.changesMap;
@@ -13,11 +13,16 @@ abstract contract MergeReview is TokenDistribution {
         string sourceHead;
         bytes32 sourceHash;
         bytes32 targetHash;
+        uint256 sourceEpoch;
         uint256 sourceLength;
         address proposer;
         bool merged;
         EnumerableSet.AddressSet reviewers;
     }
+
+    mapping(uint => mapping(string => ChangesLibrary.RebasePlan)) private rebases;
+    event RebaseProposed(string indexed target, string indexed source, string cid);
+    event RebaseAccepted(string indexed target, string indexed source, string cid);
 
     struct ReviewStatus {
         string source;
@@ -27,6 +32,7 @@ abstract contract MergeReview is TokenDistribution {
         bool voted;
         bool stale;
         bool merged;
+        bool rebase;
     }
 
     struct Checkpoint {
@@ -37,6 +43,8 @@ abstract contract MergeReview is TokenDistribution {
 
     mapping(uint256 => mapping(string => ReviewRequest)) private reviews;
     mapping(uint256 => mapping(string => Checkpoint)) private checkpoints;
+    mapping(uint256 => uint256) private epochs;
+    mapping(uint256 => mapping(string => uint256)) private checkpointEpochs;
 
     event MergeProposed(string indexed target, string indexed source, string cid, address indexed proposer);
     event ReviewVote(string indexed target, string cid, address indexed voter, bool approved);
@@ -88,11 +96,42 @@ abstract contract MergeReview is TokenDistribution {
         request.sourceHash = proposal.sourceHash;
         request.targetHash = proposal.targetHash;
         request.sourceLength = sourceHistory.length;
+        request.sourceEpoch = epochs[sourceID];
         request.proposer = msg.sender;
         emit MergeProposed(proposal.target, proposal.source, proposal.cid, msg.sender);
     }
 
+    function _requireProposer(string calldata branch) internal view virtual;
+
+    function proposeRebase(string calldata target, string calldata source, string calldata cid,
+        string[] calldata rewritten, bytes32 expectedTarget, bytes32 expectedSource)
+        external ProjectExist(target) ProjectExist(source)
+    {
+        uint targetID = NameToID[target];
+        Project storage upstream = publicProjects[NameToID[source]];
+        _requireProposer(target);
+        require(_historyHash(upstream) == expectedSource, "Source history changed");
+        _recordProposal(target, cid, expectedTarget);
+        ReviewRequest storage request = reviews[targetID][cid];
+        request.source = source;
+        request.sourceHash = expectedSource;
+        publicProjects[targetID].changes.planRebase(upstream.changes, rebases[targetID][cid], rewritten);
+        emit RebaseProposed(target, source, cid);
+    }
+
+    function getRebase(string calldata target, string calldata cid) external view
+        returns (string[] memory original, string[] memory replacement)
+    {
+        ChangesLibrary.RebasePlan storage plan = rebases[NameToID[target]][cid];
+        return (plan.original, plan.replacement);
+    }
+
     function _proposeCommit(string calldata branch, string calldata cid, bytes32 expectedHistory) internal {
+        _recordProposal(branch, cid, expectedHistory);
+        emit CommitProposed(branch, cid, msg.sender);
+    }
+
+    function _recordProposal(string calldata branch, string calldata cid, bytes32 expectedHistory) internal {
         uint256 id = NameToID[branch];
         Project storage project = publicProjects[id];
         require(_historyHash(project) == expectedHistory, "Branch history changed");
@@ -100,7 +139,6 @@ abstract contract MergeReview is TokenDistribution {
         ReviewRequest storage request = reviews[id][cid];
         request.targetHash = expectedHistory;
         request.proposer = msg.sender;
-        emit CommitProposed(branch, cid, msg.sender);
     }
 
     function voteForReview(string calldata target, string calldata cid, bool approved) external ProjectExist(target) {
@@ -136,11 +174,17 @@ abstract contract MergeReview is TokenDistribution {
         address reviewer
     ) private {
         request.merged = true;
-        if (bytes(request.source).length == 0) {
+        ChangesLibrary.RebasePlan storage plan = rebases[targetID][cid];
+        if (plan.common != 0) {
+            publicProjects[targetID].changes.applyRebase(publicProjects[NameToID[request.source]].changes, plan, cid);
+            ++epochs[targetID];
+            emit RebaseAccepted(target, request.source, cid);
+        } else if (bytes(request.source).length == 0) {
             publicProjects[targetID].changes.acceptChangeProposal(cid);
             emit CommitAccepted(target, cid, reviewer);
         } else {
             publicProjects[targetID].changes.acceptMergeProposal(cid, request.sourceHead);
+            checkpointEpochs[targetID][request.source] = request.sourceEpoch;
             checkpoints[targetID][request.source] = Checkpoint(request.sourceHash, request.sourceLength, cid);
             emit MergeAccepted(target, request.source, cid, reviewer);
         }
@@ -151,6 +195,7 @@ abstract contract MergeReview is TokenDistribution {
     {
         uint256 targetID = NameToID[target];
         ReviewRequest storage request = reviews[targetID][cid];
+        status.rebase = rebases[targetID][cid].common != 0;
         status.source = request.source;
         status.proposer = request.proposer;
         (status.approvals, status.required) = _approval(request, targetID);
@@ -162,7 +207,15 @@ abstract contract MergeReview is TokenDistribution {
     function getMergeCheckpoint(string calldata target, string calldata source) external view
         ProjectExist(target) returns (Checkpoint memory)
     {
-        return checkpoints[NameToID[target]][source];
+        uint id = NameToID[target];
+        Checkpoint storage checkpoint = checkpoints[id][source];
+        if (checkpointEpochs[id][source] != epochs[NameToID[source]]) return Checkpoint(0, 0, "");
+        if (epochs[id] == 0 || checkpoint.sourceLength == 0) return checkpoint;
+        string[] memory history = publicProjects[id].changes.getChangesOrChangeProposals(true);
+        for (uint i; i < history.length; ++i) {
+            if (keccak256(bytes(history[i])) == keccak256(bytes(checkpoint.mergeCID))) return checkpoint;
+        }
+        return Checkpoint(0, 0, "");
     }
 
     function _approval(ReviewRequest storage request, uint256 targetID) private view returns (uint256 approvals, uint256 required) {
