@@ -22,11 +22,13 @@ var helpEntries = []helpEntry{
 	{"Workspace", "unstage", "Remove paths from the staging area.", "bonafile unstage [paths…] [--all]", "bonafile unstage --all"},
 	{"Workspace", "diff", "Compare worktree, index, or a commit.", "bonafile diff [--staged] [paths…]", "bonafile diff --staged"},
 	{"Workspace", "blame", "Show line authors for a file.", "bonafile blame <file>", "bonafile blame src/main.go"},
-	{"Workspace", "restore", "Discard worktree edits or unstage changes.", "bonafile restore [--staged]", "bonafile restore"},
-	{"Workspace", "commit", "Create a local commit from staged changes.", "bonafile commit", "bonafile commit"},
+	{"Workspace", "restore", "Discard worktree edits or unstage changes.", "bonafile restore [--staged] [--all | paths…]", "bonafile restore --staged notes.md"},
+	{"Workspace", "commit", "Create a local commit from staged changes.", "bonafile commit -m <title>", "bonafile commit -m 'Update notes'"},
 	{"Workspace", "branch", "List, create, or fork branches.", "bonafile branch [create|fork] …", "bonafile branch create feature"},
 	{"Workspace", "checkout", "Switch branch and update project files.", "bonafile checkout <branch>", "bonafile checkout main"},
-	{"Workspace", "rebase", "Replay local work onto another branch.", "bonafile rebase <branch>", "bonafile rebase main --preview"},
+	{"Workspace", "rebase", "Replay local work onto another branch.", "bonafile rebase <branch>", "bonafile rebase --preview main"},
+	{"Workspace", "update", "Sync the checkout with accepted history.", "bonafile update", "bonafile update"},
+	{"Workspace", "reflog", "List revisions saved during rebase.", "bonafile reflog", "bonafile reflog"},
 	{"Workspace", "log", "Show local commits for this checkout.", "bonafile log", "bonafile log"},
 	{"Collaborate", "publish", "Submit a local commit for voting.", "bonafile publish", "bonafile publish"},
 	{"Collaborate", "reviews", "List pending commit and merge reviews.", "bonafile reviews", "bonafile reviews"},
@@ -87,6 +89,9 @@ func runHelpBrowser(input *os.File, output io.Writer) error {
 					break
 				}
 			}
+			selected = 0
+		case 127, 8:
+			query = ""
 			selected = 0
 		case '/':
 			query, err = readHelpSearch(reader, output, query)

@@ -10,8 +10,8 @@ import (
 )
 
 func isTerminal(file *os.File) bool {
-	info, err := file.Stat()
-	return err == nil && info.Mode()&os.ModeCharDevice != 0
+	_, err := unix.IoctlGetTermios(int(file.Fd()), unix.TCGETS)
+	return err == nil
 }
 
 func readSecret(prompt string, input *os.File, output io.Writer) (string, error) {
