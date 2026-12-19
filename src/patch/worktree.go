@@ -194,7 +194,7 @@ func readVerified(name, expected string, out io.Writer, read func(string, io.Wri
 	hash := sha256.New()
 	if IsText(name) {
 		var data bytes.Buffer
-		if err := read(name, &limitedBuffer{Buffer: &data, remaining: maxTextFileBytes}); err != nil {
+		if err := read(name, &limitedBuffer{destination: &data, remaining: maxTextFileBytes}); err != nil {
 			return err
 		}
 		io.WriteString(hash, normalizeText(data.String()))
