@@ -69,20 +69,20 @@ func NewHistory(store Store) *History {
 
 func Read(ctx context.Context, store Store, cid, name string, limit int) ([]byte, error) {
 	var out bytes.Buffer
-	err := store.CatPath(ctx, cid, name, &limitedBuffer{Buffer: &out, remaining: limit})
+	err := store.CatPath(ctx, cid, name, &limitedBuffer{destination: &out, remaining: limit})
 	return out.Bytes(), err
 }
 
 type limitedBuffer struct {
-	*bytes.Buffer
-	remaining int
+	destination io.Writer
+	remaining   int
 }
 
 func (b *limitedBuffer) Write(data []byte) (int, error) {
 	if len(data) > b.remaining {
 		return 0, errors.New("IPFS object exceeds size limit")
 	}
-	n, err := b.Buffer.Write(data)
+	n, err := b.destination.Write(data)
 	b.remaining -= n
 	return n, err
 }
