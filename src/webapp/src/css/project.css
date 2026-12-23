@@ -102,3 +102,13 @@
 .project-file-panel .goBackFromTextButton { flex: 0 0 auto; padding: 0.6rem; border-top: 1px solid #d7b27b33; }
 .project-workspace .projectListProposalsCode { min-height: 0; }
 
+
+.project-tree-column { display: grid; min-width: 0; gap: .8rem; }
+.project-readme { display: block; min-width: 0; padding: 1rem; overflow-wrap: anywhere; line-height: 1.55; }
+.project-readme header { border-bottom: 1px solid var(--color-four); padding-bottom: .5rem; }
+.project-readme :is(p, ul, ol, blockquote, pre, table, h1, h2, h3) { margin-block: .75em; }
+.project-readme :is(ul, ol) { padding-inline-start: 2em; }
+.project-readme img { max-width: 100%; height: auto; }
+.project-readme :is(pre, table) { display: block; overflow-x: auto; }
+.project-readme :is(a, .readme-link) { color: inherit; text-decoration: underline; }
+.project-readme .readme-link { background: transparent; border: 0; padding: 0; font: inherit; cursor: pointer; }

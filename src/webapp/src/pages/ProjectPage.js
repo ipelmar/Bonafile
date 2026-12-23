@@ -8,6 +8,7 @@ import { motion, useReducedMotion } from 'framer-motion';
 import HomeSvg from '../assets/home.svg';
 import { useNavigate } from 'react-router-dom';
 import CodeEditor from '../components/CodeEditor';
+import ProjectReadme, { rootReadme, revisionFileURL } from '../components/ProjectReadme';
 import ProjectFiles from '../components/ProjectFiles';
 import ProjectOverview from '../components/ProjectOverview';
 import ProjectAvailability from '../components/ProjectAvailability';
@@ -180,18 +181,20 @@ const ProjectPage = () => {
 
           const data = await localAPI('get_project_files', { "changes": changes, 'name': currentProjectState.projectName });
           currentProjectState = {...currentProjectState, files: Array.isArray(data.files) ? data.files : [], directories: Array.isArray(data.directories) ? data.directories : []};
-          const readme = currentProjectState.files.find(file => /^README(?:\.md)?$/i.test(file.replaceAll('\\', '/')));
+          const readme = rootReadme(currentProjectState.files, currentProjectState.directories);
+          let description = '';
           if (readme) {
             try {
-              const content = await localAPI('get_file', { changes, file_name: readme });
-              setProjectTeam(previous => ({ ...previous, description: readmeDescription(content.file) }));
-            } catch (error) {
-              console.info('No readable project README found:', error);
-              setProjectTeam(previous => ({ ...previous, description: '' }));
+              const response = await fetch(revisionFileURL(readme, changes), { headers: privateHeaders(projectName) });
+              if (!response.ok) throw new Error('README unavailable');
+              const text = await response.text();
+              currentProjectState.readme = { name: readme, text, changes };
+              description = readmeDescription(text);
+            } catch {
+              currentProjectState.readme = { name: readme, error: true };
             }
-          } else {
-            setProjectTeam(previous => ({ ...previous, description: '' }));
           }
+          setProjectTeam(previous => ({ ...previous, description }));
           if (currentProjectState.state !== 353) {
             try {
               const { status } = await localAPI('worktree_status', { name: projectName });
@@ -473,6 +476,7 @@ const ProjectPage = () => {
         )}
 
         <div className='project-content-layout'>
+        <div className='project-tree-column'>
         <EntranceBox as="div" className={`${getClassFoldersOrText()} project-file-panel`}>
         {!loading ?
         loadError ? <IPFSLoadingState error={loadError} onRetry={() => getProjectDetails().catch(error => {
@@ -494,6 +498,10 @@ const ProjectPage = () => {
 
         : <IPFSLoadingState />} </EntranceBox>
 
+        {!loading && !loadError && !project.path && project.readme && (
+          <ProjectReadme readme={project.readme} files={project.files} projectName={projectName} onOpenFile={getFileContent} />
+        )}
+        </div>
         <aside className='project-sidebar' aria-busy={loading}>
         {project.rebasePreview && <div className='worktree-panel' role='status'>
           Rebase preview · {project.changes.length} revisions
