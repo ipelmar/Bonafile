@@ -3,7 +3,6 @@ package project
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"maps"
 	"os"
@@ -17,6 +16,10 @@ import (
 // CreateMergePatch builds a proposal against the target accepted history using
 // the shared prefix as a merge base. It does not modify either checkout.
 func (s *Service) CreateMergePatch(ctx context.Context, target, source, checkpoint []string, info PatchInfo) (string, error) {
+	return s.ResolveMerge(ctx, target, source, checkpoint, info, nil, nil)
+}
+
+func (s *Service) ResolveMerge(ctx context.Context, target, source, checkpoint []string, info PatchInfo, choices, edits map[string]string) (string, error) {
 	info.Title = strings.TrimSpace(info.Title)
 	info.Description = strings.TrimSpace(info.Description)
 	if info.Title == "" || len(info.Title) > 1024 || len(info.Description) > 8192 {
@@ -51,16 +54,21 @@ func (s *Service) CreateMergePatch(ctx context.Context, target, source, checkpoi
 	if err != nil {
 		return "", err
 	}
-	if conflicts := collisions(base, sourceTree, targetTree); len(conflicts) != 0 {
-		names := slices.Sorted(maps.Keys(conflicts))
-		return "", fmt.Errorf("merge conflicts in %s", strings.Join(names, ", "))
-	}
-
+	conflicts := collisions(base, sourceTree, targetTree)
 	merged := patch.Tree{Folders: maps.Clone(targetTree.Folders), Files: maps.Clone(targetTree.Files)}
 	for _, name := range patch.Changed(base, sourceTree) {
-		applyPath(merged, sourceTree, name)
+		if _, covered := coveringConflict(conflicts, name); covered {
+			continue
+		}
+		if _, conflict := conflicts[name]; !conflict {
+			applyPath(merged, sourceTree, name)
+		}
 	}
-	if patch.Equal(targetTree, merged) {
+	replacements, err := resolveMergePaths(ctx, s.dir, history, conflicts, base, sourceTree, targetTree, merged, choices, edits)
+	if err != nil {
+		return "", err
+	}
+	if patch.Equal(targetTree, merged) && len(conflicts) == 0 {
 		return "", errors.New("there are no source changes to merge")
 	}
 
@@ -74,6 +82,10 @@ func (s *Service) CreateMergePatch(ctx context.Context, target, source, checkpoi
 		return "", err
 	}
 	if err := history.CreateFrom(ctx, dir, targetTree, merged, func(name string, out io.Writer) error {
+		if text, ok := replacements[name]; ok {
+			_, err := io.WriteString(out, text)
+			return err
+		}
 		return history.Write(ctx, name, merged.Files[name], out)
 	}); err != nil {
 		return "", err

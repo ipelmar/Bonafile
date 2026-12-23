@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { localAPI } from '../utils/localAPI';
 import { historyHash } from '../utils/historyHash';
+import MergeFileVersions from './MergeFileVersions';
 import PixelDialog from './PixelDialog';
 import RebaseDialog from './RebaseDialog';
 import PixelIcon from './PixelIcon';
@@ -19,6 +20,7 @@ export default function RepositoryBranches({ contract, projectName }) {
   const fork = action === 'fork';
   const [mergeDirection, setMergeDirection] = useState('incoming');
   const [mergeSource, setMergeSource] = useState('');
+  const [resolution, setResolution] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -105,6 +107,11 @@ export default function RepositoryBranches({ contract, projectName }) {
       const reviewWorkflow = typeof contract.proposeMerge === 'function';
       const sourceHash = historyHash(sourceChanges);
       const targetHash = historyHash(changes);
+      if (resolution && (resolution.sourceHash !== sourceHash || resolution.targetHash !== targetHash || resolution.target !== target || resolution.source !== source)) {
+        setResolution(null);
+        throw new Error('A branch changed. Request review again to compare its latest revision.');
+      }
+      if (resolution && !reviewWorkflow) throw new Error('This contract cannot submit a guarded merge.');
       let mergeBase = [];
       if (reviewWorkflow) {
         const checkpoint = await contract.getMergeCheckpoint(target, source);
@@ -113,12 +120,20 @@ export default function RepositoryBranches({ contract, projectName }) {
           mergeBase = prefix;
         }
       }
-      const { ipfsCID } = await localAPI('create_merge_patch', {
+      const { ipfsCID, conflict_paths: paths, editable_paths: editable } = await localAPI('create_merge_patch', {
+        name: target, inspect_conflicts: true, choices: resolution?.choices, edits: resolution?.edits,
         changes, source_changes: sourceChanges, merge_base: mergeBase,
         source_hash: sourceHash, target_hash: targetHash, source_branch: source,
         commit_message: `Merge ${source} into ${target}`,
         description: `Merge the accepted changes from ${source} into ${target}.`,
       });
+      if (paths) {
+        let common = 0;
+        while (common < changes.length && common < sourceChanges.length && changes[common] === sourceChanges[common]) common++;
+        const versions = { Base: sourceChanges.slice(0, Math.max(common, mergeBase.length)), Target: changes, Source: sourceChanges };
+        setResolution({ source, target, sourceHash, targetHash, versions, paths, editable: editable || [], choices: {}, edits: {} });
+        return;
+      }
       const proposed = await contract.getChangesOrProposals(target, false);
       if (!proposed.includes(ipfsCID)) {
         const transaction = reviewWorkflow
@@ -214,14 +229,34 @@ export default function RepositoryBranches({ contract, projectName }) {
         <details className='branch-actions-disclosure'>
           <summary><PixelIcon name='merge' size={18} /> Request a merge</summary>
           <form className='branch-action-controls' onSubmit={proposeMerge}>
-            <select aria-label='Merge direction' value={mergeDirection} onChange={event => setMergeDirection(event.target.value)}>
+            <select aria-label='Merge direction' value={mergeDirection} disabled={busy} onChange={event => { setMergeDirection(event.target.value); setResolution(null); }}>
               <option value='incoming'>Merge into this branch</option>
               <option value='outgoing'>Merge this branch into another</option>
             </select>
-            <select aria-label='Other branch' value={mergeSource} onChange={event => setMergeSource(event.target.value)}>
+            <select aria-label='Other branch' value={mergeSource} disabled={busy} onChange={event => { setMergeSource(event.target.value); setResolution(null); }}>
               <option value=''>Choose a branch</option>
               {mergeSources.map(name => <option key={name} value={name}>{privateLabel(name)}</option>)}
             </select>
+            {resolution?.paths.map(path => <fieldset key={path} disabled={busy}>
+              <legend>{path}</legend>
+              <MergeFileVersions path={path} versions={resolution.versions} projectName={projectName} />
+              <select aria-label={`Resolution for ${path}`} value={resolution.choices[path] || ''} required
+                onChange={event => {
+                  const choice = event.target.value;
+                  setResolution(previous => {
+                    const edits = { ...previous.edits };
+                    if (choice === 'edit') edits[path] = edits[path] ?? '';
+                    else delete edits[path];
+                    return { ...previous, choices: { ...previous.choices, [path]: choice }, edits };
+                  });
+                }}>
+                <option value=''>Choose resolution</option>
+                <option value='target'>Keep target</option><option value='source'>Use source</option>
+                <option value='delete'>Delete</option>{resolution.editable.includes(path) && <option value='edit'>Enter merged text</option>}
+              </select>
+              {resolution.choices[path] === 'edit' && <textarea aria-label={`Merged text for ${path}`}
+                value={resolution.edits[path]} onChange={event => setResolution({ ...resolution, edits: { ...resolution.edits, [path]: event.target.value } })} />}
+            </fieldset>)}
             <PixelButton primary type='submit' disabled={busy || !mergeSource}>Request review</PixelButton>
           </form>
         </details>

@@ -353,6 +353,18 @@ These local copies persist until you remove them. They are excluded from project
 - **Missing project or wallet network mismatch** — Check `bonafile projects`, your deployment manifest, and the wallet chain ID. Running `test-local.sh` deploys fresh contracts even on an existing node. To fund an existing local deployment without redeploying, run `node src/contracts/scripts/fund-local-account.js YOUR_ADDRESS` from the source root.
 - **History unavailable** — Check the local app and project rows in `bonafile services`. If the node lacks a patch, another peer with that patch can enable seeding. A transaction receipt alone cannot recover missing IPFS content.
 
+### Resolve a branch merge
+
+Request a merge in the branch panel or run `bonafile merge -m "Merge feature" feature main`. Bonafile uses Git’s three-way file merge for supported text files. When edits overlap, the web panel lets you compare the base, source and target, select either side, delete the path, or enter the final text. Folder choices apply to the entire subtree.
+
+The CLI prints conflicting checkout-relative paths and a lease covering both accepted branch histories. Retry with that exact lease and one choice per conflict, for example:
+
+```sh
+bonafile merge -m "Merge feature" --force-with-lease "$lease" --manual src/main.go --theirs assets/logo.png feature main
+```
+
+Set `lease` to the value printed by the previous attempt. `--manual` reads the file you edited in the checkout, `--theirs` takes the source version, and `--ours` keeps the target version. The merge produces a proposal for the existing voting workflow. If either history changes before submission, review the new revisions and resolve again.
+
 ## Current scope and limitations
 
 - Bonafile is actively developed. Contract upgrades and app protocol changes may require a new deployment; a local deployment is separate from Sepolia and other deployments.

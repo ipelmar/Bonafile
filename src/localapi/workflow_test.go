@@ -150,6 +150,29 @@ func TestProjectWorkflow(t *testing.T) {
 		t.Fatalf("unexpected checkout tree: %v", list)
 	}
 
+	for _, tc := range []struct{ cid, delta, want string }{
+		{"MiddleEdit", "@@ -3,1 +3,1 @@\n-three\n+THREE\n", "zero\none\ntwo\nTHREE\nfour\nFIVE"},
+		{"LastEdit", "@@ -5,1 +5,1 @@\n-five\n+last\n", "combined\n"},
+	} {
+		key := hash([]byte(tc.delta))
+		kubo.objects[tc.cid] = map[string][]byte{"patch_json.json": []byte(`{"changed_folders":[],"changed_files":{"":[{"sign":"?","new_name":"file.txt","old_name":"file.txt","hash":"` + key + `"}]}}`), "changes/" + key + ".txt": []byte(tc.delta)}
+		req := map[string]any{"changes": legacy, "source_changes": []string{"LegacyBase", tc.cid}, "commit_message": "Merge file", "inspect_conflicts": true}
+		resp := call("create_merge_patch", req, 200)
+		if tc.cid == "LastEdit" {
+			paths := resp["conflict_paths"].([]any)
+			if len(paths) != 1 || paths[0] != "file.txt" {
+				t.Fatal(resp)
+			}
+			req["choices"] = map[string]string{"file.txt": "edit"}
+			req["edits"] = map[string]string{"file.txt": tc.want}
+			resp = call("create_merge_patch", req, 200)
+		}
+		got := call("get_file", map[string]any{"changes": []string{"LegacyBase", "LegacyEdit", resp["ipfsCID"].(string)}, "file_name": "file.txt"}, 200)
+		if got["file"] != tc.want {
+			t.Fatalf("%s merge: %v", tc.cid, got)
+		}
+	}
+
 	merged := call("create_merge_patch", map[string]any{
 		"changes": legacy, "source_changes": []string{"LegacyBase", "BranchPatch"},
 		"commit_message": "Merge feature", "description": "Keep both branches' changes.",

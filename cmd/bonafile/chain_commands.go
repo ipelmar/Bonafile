@@ -149,6 +149,12 @@ func runMerge(ctx context.Context, service *project.Service, args []string, rpcE
 	flags.SetOutput(stderr)
 	title := flags.String("m", "", "merge title (required)")
 	description := flags.String("description", "", "merge description")
+	lease := flags.String("force-with-lease", "", "expected source and target history hashes (source:target)")
+	var takeSource, takeTarget, remove, edited stringListFlag
+	flags.Var(&takeSource, "theirs", "take source path")
+	flags.Var(&takeTarget, "ours", "keep target path")
+	flags.Var(&remove, "delete", "delete conflicting path")
+	flags.Var(&edited, "manual", "use edited text from this checkout (root-relative path)")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -210,10 +216,50 @@ func runMerge(ctx context.Context, service *project.Service, args []string, rpcE
 	if checkpointLength > 0 {
 		checkpoint = sourceHistory[:checkpointLength]
 	}
-	cid, err := service.CreateMergePatch(ctx, targetHistory, sourceHistory, checkpoint, project.PatchInfo{Title: *title, Description: *description, SourceBranch: source})
+	sourceHash := fmt.Sprintf("%x", chain.HistoryHash(sourceHistory))
+	targetHash := fmt.Sprintf("%x", chain.HistoryHash(targetHistory))
+	expected := sourceHash + ":" + targetHash
+	choices := map[string]string{}
+	edits := map[string]string{}
+	if *lease != "" && *lease != expected {
+		return errors.New("merge lease expired; review the current histories again")
+	}
+	for action, paths := range map[string]stringListFlag{"source": takeSource, "target": takeTarget, "delete": remove, "edit": edited} {
+		for _, path := range paths {
+			if *lease == "" {
+				return errors.New("explicit resolutions require --force-with-lease from the conflict report")
+			}
+			if _, exists := choices[path]; exists {
+				return fmt.Errorf("duplicate resolution for %q", path)
+			}
+			choices[path] = action
+			if action == "edit" {
+				_, root, err := currentProject()
+				if err != nil {
+					return err
+				}
+				f, err := os.OpenInRoot(root, path)
+				if err != nil {
+					return err
+				}
+				data, err := io.ReadAll(f)
+				f.Close()
+				if err != nil {
+					return err
+				}
+				edits[path] = string(data)
+			}
+		}
+	}
+	cid, err := service.ResolveMerge(ctx, targetHistory, sourceHistory, checkpoint, project.PatchInfo{Title: *title, Description: *description, SourceBranch: source, SourceHash: "0x" + sourceHash, TargetHash: "0x" + targetHash}, choices, edits)
 	if err != nil {
+		var conflicts *project.MergeConflicts
+		if errors.As(err, &conflicts) {
+			return fmt.Errorf("%w; retry with --force-with-lease %s and --ours, --theirs, --delete or --manual PATH for each conflict", err, expected)
+		}
 		return err
 	}
+
 	tx, err := chain.ProposeMerge(ctx, manifest, rpcEndpoint, from, source, target, cid, sourceHistory, targetHistory, signer, client)
 	if err != nil {
 		return err
