@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { localAPI } from '../utils/localAPI';
 import { historyHash } from '../utils/historyHash';
-import MergeFileVersions from './MergeFileVersions';
+import MergeConflictDialog from './MergeConflictDialog';
 import PixelDialog from './PixelDialog';
 import RebaseDialog from './RebaseDialog';
 import PixelIcon from './PixelIcon';
@@ -20,6 +20,7 @@ export default function RepositoryBranches({ contract, projectName }) {
   const fork = action === 'fork';
   const [mergeDirection, setMergeDirection] = useState('incoming');
   const [mergeSource, setMergeSource] = useState('');
+  const [resolverOpen, setResolverOpen] = useState(false);
   const [resolution, setResolution] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -95,6 +96,7 @@ export default function RepositoryBranches({ contract, projectName }) {
 
   async function proposeMerge(event) {
     event.preventDefault();
+    if (resolution && resolution.paths.some(path => !Object.hasOwn(resolution.choices, path))) {setResolverOpen(true); return;}
     setBusy(true);
     setError('');
     try {
@@ -131,6 +133,7 @@ export default function RepositoryBranches({ contract, projectName }) {
         let common = 0;
         while (common < changes.length && common < sourceChanges.length && changes[common] === sourceChanges[common]) common++;
         const versions = { Base: sourceChanges.slice(0, Math.max(common, mergeBase.length)), Target: changes, Source: sourceChanges };
+        setResolverOpen(true);
         setResolution({ source, target, sourceHash, targetHash, versions, paths, editable: editable || [], choices: {}, edits: {} });
         return;
       }
@@ -237,30 +240,15 @@ export default function RepositoryBranches({ contract, projectName }) {
               <option value=''>Choose a branch</option>
               {mergeSources.map(name => <option key={name} value={name}>{privateLabel(name)}</option>)}
             </select>
-            {resolution?.paths.map(path => <fieldset key={path} disabled={busy}>
-              <legend>{path}</legend>
-              <MergeFileVersions path={path} versions={resolution.versions} projectName={projectName} />
-              <select aria-label={`Resolution for ${path}`} value={resolution.choices[path] || ''} required
-                onChange={event => {
-                  const choice = event.target.value;
-                  setResolution(previous => {
-                    const edits = { ...previous.edits };
-                    if (choice === 'edit') edits[path] = edits[path] ?? '';
-                    else delete edits[path];
-                    return { ...previous, choices: { ...previous.choices, [path]: choice }, edits };
-                  });
-                }}>
-                <option value=''>Choose resolution</option>
-                <option value='target'>Keep target</option><option value='source'>Use source</option>
-                <option value='delete'>Delete</option>{resolution.editable.includes(path) && <option value='edit'>Enter merged text</option>}
-              </select>
-              {resolution.choices[path] === 'edit' && <textarea aria-label={`Merged text for ${path}`}
-                value={resolution.edits[path]} onChange={event => setResolution({ ...resolution, edits: { ...resolution.edits, [path]: event.target.value } })} />}
-            </fieldset>)}
-            <PixelButton primary type='submit' disabled={busy || !mergeSource}>Request review</PixelButton>
+            {resolution
+              ? <PixelButton type="button" onClick={() => setResolverOpen(true)}>Resolve conflicts</PixelButton>
+              : <PixelButton primary type="submit" disabled={busy || !mergeSource}>Request review</PixelButton>}
           </form>
         </details>
       )}
+      {resolution && resolverOpen && <MergeConflictDialog
+        resolution={resolution} setResolution={setResolution} projectName={projectName}
+        busy={busy} error={error} onSubmit={proposeMerge} onClose={() => !busy && setResolverOpen(false)} />}
       {!action && error && <p role='alert' className='worktree-unstaged'>{error}</p>}
     </PixelPanel>
   );
