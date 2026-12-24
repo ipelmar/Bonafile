@@ -220,11 +220,10 @@ const ProjectPage = () => {
   }, [account, commitCID, contract, getChangeProcess, projectName, proposalCID]);
 
   const downloadProject = async () => {
-    if (proposalCID || commitCID) throw new Error('Download the project from its main page.');
     const response = await fetch(`${localAPIBase()}/api/download_project_archive`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...privateHeaders(projectName) },
-      body: JSON.stringify({ changes: project.repositoryChanges, file_name: project.projectName }),
+      body: JSON.stringify({ changes: project.changes.map(change => change.cid), file_name: project.projectName }),
     });
     if (!response.ok) {
       const result = await response.json().catch(() => ({}));
@@ -375,7 +374,7 @@ const ProjectPage = () => {
           onVoteRemoval={voteToChangeRemoval}
           onAcceptRemoval={acceptChangeRemoval}
           onOpenAuthor={address => navigate(`/${address}`)}
-          onDownload={proposalCID || commitCID ? null : downloadProject}
+          onDownload={downloadProject}
           onDiff={loadCommitDiff}
         />
 
@@ -516,6 +515,7 @@ const ProjectPage = () => {
         <RepositoryBranches key={`branches:${projectName}`} contract={contract} projectName={projectName} />
         <LocalVersionPanel
           loading={loading}
+          projectName={projectName} allowClone={!proposalCID && !commitCID && !loadError} onClone={getProjectDetails}
           tracked={project.state !== -1 && project.state !== 353}
           repositoryChanges={project.repositoryChanges}
           status={project.localStatus}

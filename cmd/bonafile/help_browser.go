@@ -13,6 +13,8 @@ type helpEntry struct {
 }
 
 var helpEntries = []helpEntry{
+	{"Workspace", "reset-local", "Return local commits and staging to unstaged changes.", "bonafile reset-local --confirm", "bonafile reset-local --confirm"},
+	{"Workspace", "snapshot", "Browse or export accepted project files.", "bonafile snapshot [--commit CID | --proposal CID] <project> <history|list|readme|show PATH|diff|blame PATH|zip>", "bonafile snapshot notes readme"},
 	{"Workspace", "services", "Manage the local app and project seeding.", "bonafile services", "bonafile services"},
 	{"Workspace", "create", "Create and publish a project.", "bonafile create [--private] <name> [folder]", "bonafile create notes ./notes"},
 	{"Workspace", "clone", "Download a project into this directory.", "bonafile clone <project-name>", "bonafile clone notes"},
@@ -34,11 +36,11 @@ var helpEntries = []helpEntry{
 	{"Collaborate", "reviews", "List pending commit and merge reviews.", "bonafile reviews", "bonafile reviews"},
 	{"Collaborate", "vote", "Vote on a pending review.", "bonafile vote --approve <cid>", "bonafile vote --approve bafy…"},
 	{"Collaborate", "merge", "Propose merging branches.", "bonafile merge -m <title> <source> [target]", "bonafile merge -m 'Docs update' docs main"},
-	{"Network", "projects", "List on-chain projects.", "bonafile projects", "bonafile projects"},
+	{"Network", "projects", "List on-chain projects.", "bonafile projects [--local]", "bonafile projects"},
 	{"Network", "info", "Show project history and contributors.", "bonafile info [project]", "bonafile info notes"},
 	{"Network", "contributors", "Show contributors and voting power.", "bonafile contributors [project]", "bonafile contributors notes"},
 	{"Network", "distribution", "View or manage voting distribution.", "bonafile distribution [action]", "bonafile distribution"},
-	{"Network", "wallet", "Manage encrypted local wallets.", "bonafile wallet <action>", "bonafile wallet list"},
+	{"Network", "wallet", "Manage encrypted local wallets.", "bonafile wallet <action>", "bonafile wallet accounts"},
 	{"Network", "ipfs", "Add or retrieve IPFS content.", "bonafile ipfs <add|cat> …", "bonafile ipfs add archive.zip"},
 	{"Network", "version", "Print the CLI version.", "bonafile version", "bonafile version"},
 }

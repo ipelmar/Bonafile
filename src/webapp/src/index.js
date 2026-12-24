@@ -1,3 +1,4 @@
+import LocalCheckout from './pages/LocalCheckout';
 import React, { useState } from 'react';
 import { PixelPanel, PixelButton } from './components/PixelUI';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
@@ -71,6 +72,8 @@ function AppRoutes() {
       <Routes location={location}>
         <Route path="/" element={<Home />}/>
         <Route path="/createNewProject" element={<CreateNewProject />}/>
+        <Route path="/local" element={<LocalCheckout />} />
+        <Route path="/local/:projectName" element={<PrivateProjectGate><LocalCheckout /></PrivateProjectGate>} />
         <Route path="/help" element={<HelpPage />}/>
         <Route path="/project/:projectName" element={<PrivateProjectGate><ProjectPage /></PrivateProjectGate>}/>
         <Route path="/:accountAddress" element={<AccountPage />}/>

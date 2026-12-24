@@ -49,8 +49,8 @@ func serve(ctx context.Context, endpoint, address, dataDir, webDir string, allow
 	if err != nil {
 		return err
 	}
-	seedProject := func(ctx context.Context, name string) error {
-		_, err := seeding.Toggle(ctx, "project:"+name, true)
+	seedProject := func(ctx context.Context, name string, enabled bool) error {
+		_, err := seeding.Toggle(ctx, "project:"+name, enabled)
 		return err
 	}
 	localNodeInfo := func(ctx context.Context) (localapi.LocalNodeInfo, error) {
@@ -88,7 +88,7 @@ func serve(ctx context.Context, endpoint, address, dataDir, webDir string, allow
 		return err
 	}
 	server := &http.Server{
-		Handler:           localapi.NewWithNodeServices(service, web, timeout, seedProject, localNodeInfo, seeding.Inspect, allowedOrigins...),
+		Handler:           localapi.NewWithProjectSeeding(service, web, timeout, seedProject, localNodeInfo, seeding.Inspect, allowedOrigins...),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		IdleTimeout:       60 * time.Second,

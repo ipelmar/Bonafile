@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"os"
+	"slices"
 
 	"github.com/ethereum/go-ethereum/accounts/abi"
 )
@@ -52,4 +53,33 @@ func rebaseArguments(branch, onto, cid string, rewritten, original, base []strin
 		inputs = append(inputs, abi.Argument{Type: typ})
 	}
 	return inputs.Pack(branch, onto, cid, rewritten, HistoryHash(original), HistoryHash(base))
+}
+
+// ReviewHistory returns the frozen replacement for a rebase review. Other
+// pending reviews represent one patch on top of the accepted target.
+func ReviewHistory(ctx context.Context, manifest, endpoint, name, cid string, accepted []string, client *http.Client) ([]string, error) {
+	pending, err := ProjectChanges(ctx, manifest, endpoint, name, false, client)
+	if err != nil {
+		return nil, err
+	}
+	if !slices.Contains(pending, cid) {
+		return nil, errors.New("proposal is no longer pending")
+	}
+	raw, err := callView(ctx, manifest, endpoint, "getRebase(string,string)", encodeStringArgumentsMany(name, cid), client)
+	if err != nil {
+		return nil, err
+	}
+	array, err := abi.NewType("string[]", "", nil)
+	if err != nil {
+		return nil, err
+	}
+	values, err := (abi.Arguments{{Type: array}, {Type: array}}).Unpack(raw)
+	if err != nil {
+		return nil, err
+	}
+	replacement := values[1].([]string)
+	if len(replacement) > 0 {
+		return replacement, nil
+	}
+	return append(slices.Clone(accepted), cid), nil
 }

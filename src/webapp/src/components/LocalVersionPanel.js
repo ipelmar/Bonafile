@@ -1,5 +1,7 @@
 import { EntranceBox } from './PixelUI';
-import React from 'react';
+import React, { useState } from 'react';
+import { localAPI } from '../utils/localAPI';
+import { PixelButton } from './PixelUI';
 import PixelIcon from './PixelIcon';
 
 function shortID(id = '') {
@@ -12,7 +14,15 @@ function sameHistory(left, right) {
     left.length === right.length && left.every((cid, index) => cid === right[index]);
 }
 
-export default function LocalVersionPanel({ loading, tracked, repositoryChanges = [], status }) {
+export default function LocalVersionPanel({ loading, tracked, repositoryChanges = [], status, projectName, allowClone, onClone }) {
+  const [folder, setFolder] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [feedback, setFeedback] = useState('');
+  async function act(operation) {
+    setBusy(true); setFeedback('');
+    try { await operation(); } catch (error) { setFeedback(error.message); }
+    finally { setBusy(false); }
+  }
   const localChanges = status?.changes;
   const commits = status?.commits || [];
   const latestLocalCommit = commits.at(-1);
@@ -59,6 +69,23 @@ export default function LocalVersionPanel({ loading, tracked, repositoryChanges 
       ) : (
         <p className='project-local-empty'>{state === 'missing' ? 'No local checkout.' : 'No local commit found.'}</p>
       )}
+      {state === 'missing' && allowClone && repositoryChanges.length > 0 && <form onSubmit={event => {
+        event.preventDefault();
+        act(async () => {
+          await localAPI('download_project', { name: projectName, file_name: projectName, path: folder, changes: repositoryChanges });
+          await onClone();
+        });
+      }}>
+        <label>Parent folder<input value={folder} onChange={event => setFolder(event.target.value)} placeholder="/home/you/projects" required /></label>
+        <PixelButton type="submit" disabled={busy || !folder.trim()}>Clone checkout</PixelButton>
+      </form>}
+      {tracked && !loading && projectName && <div className="worktree-actions">
+        {[['seed_project','Seed project'],['unseed_project','Stop seeding']].map(([route,label]) =>
+          <PixelButton key={route} disabled={busy} onClick={() => act(async () => {
+            await localAPI(route,{name:projectName}); setFeedback(route === 'seed_project' ? 'Seeding enabled.' : 'Seeding stopped.');
+          })}>{label}</PixelButton>)}
+      </div>}
+      {feedback && <p role="status">{feedback}</p>}
     </EntranceBox>
   );
 }

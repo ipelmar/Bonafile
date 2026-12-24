@@ -19,6 +19,8 @@ export default function RepositoryBranches({ contract, projectName }) {
   const [newName, setNewName] = useState('');
   const fork = action === 'fork';
   const [mergeDirection, setMergeDirection] = useState('incoming');
+  const [mergeTitle, setMergeTitle] = useState('');
+  const [mergeDescription, setMergeDescription] = useState('');
   const [mergeSource, setMergeSource] = useState('');
   const [resolverOpen, setResolverOpen] = useState(false);
   const [resolution, setResolution] = useState(null);
@@ -126,8 +128,8 @@ export default function RepositoryBranches({ contract, projectName }) {
         name: target, inspect_conflicts: true, choices: resolution?.choices, edits: resolution?.edits,
         changes, source_changes: sourceChanges, merge_base: mergeBase,
         source_hash: sourceHash, target_hash: targetHash, source_branch: source,
-        commit_message: `Merge ${source} into ${target}`,
-        description: `Merge the accepted changes from ${source} into ${target}.`,
+        commit_message: mergeTitle.trim() || `Merge ${source} into ${target}`,
+        description: mergeDescription.trim() || `Merge the accepted changes from ${source} into ${target}.`,
       });
       if (paths) {
         let common = 0;
@@ -240,6 +242,10 @@ export default function RepositoryBranches({ contract, projectName }) {
               <option value=''>Choose a branch</option>
               {mergeSources.map(name => <option key={name} value={name}>{privateLabel(name)}</option>)}
             </select>
+            {mergeSource && <>
+            <input aria-label="Merge title" placeholder="Merge title (optional)" value={mergeTitle} onChange={event => setMergeTitle(event.target.value)} disabled={busy} />
+            <textarea aria-label="Merge description" placeholder="Description (optional)" value={mergeDescription} onChange={event => setMergeDescription(event.target.value)} disabled={busy} />
+            </>}
             {resolution
               ? <PixelButton type="button" onClick={() => setResolverOpen(true)}>Resolve conflicts</PixelButton>
               : <PixelButton primary type="submit" disabled={busy || !mergeSource}>Request review</PixelButton>}

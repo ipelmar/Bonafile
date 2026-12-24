@@ -302,7 +302,7 @@ func runUpdate(ctx context.Context, service *project.Service, args []string, rpc
 	return err
 }
 
-func runCreate(ctx context.Context, service *project.Service, args []string, rpcEndpoint, from string, signer *chain.TransactionSigner, client *http.Client, stdout io.Writer) error {
+func runCreate(ctx context.Context, service *project.Service, args []string, rpcEndpoint, from string, signer *chain.TransactionSigner, client *http.Client, stdout io.Writer, seed func(string) error) error {
 	private := len(args) != 0 && args[0] == "--private"
 	if private {
 		args = args[1:]
@@ -342,6 +342,9 @@ func runCreate(ctx context.Context, service *project.Service, args []string, rpc
 	}
 	if err := chain.WaitForTransaction(ctx, manifest, rpcEndpoint, tx, client); err != nil {
 		return fmt.Errorf("project creation transaction %s: %w", tx, err)
+	}
+	if err := seed(name); err != nil {
+		fmt.Fprintf(stdout, "Project created, but automatic seeding failed: %v\n", err)
 	}
 	_, err = fmt.Fprintf(stdout, "%s %s\n%s %s\n%s %s\n", styleFor(stdout).success("Created project"), styleFor(stdout).brand(name), styleFor(stdout).muted("Checkout:"), folder, styleFor(stdout).muted("Transaction:"), styleFor(stdout).hash(tx))
 	return err
