@@ -54,7 +54,11 @@ func registerStaging(post registerPOST, service *project.Service) {
 	post("create_merge_patch", func(r *http.Request, in input) (response, error) {
 		info := project.PatchInfo{Title: in.CommitMessage, Description: in.Description, SourceHash: in.SourceHash,
 			TargetHash: in.TargetHash, SourceBranch: in.SourceBranch}
-		cid, err := service.CreateMergePatch(r.Context(), in.Changes, in.SourceChanges, in.MergeBase, info)
+		cid, err := service.ResolveMerge(r.Context(), in.Changes, in.SourceChanges, in.MergeBase, info, in.Choices, in.Edits)
+		var conflicts *project.MergeConflicts
+		if in.InspectConflicts && errors.As(err, &conflicts) {
+			return response{"conflict_paths": conflicts.Paths, "editable_paths": conflicts.Editable}, nil
+		}
 		return response{"ipfsCID": cid}, err
 	})
 	post("worktree_status", func(r *http.Request, in input) (response, error) {
