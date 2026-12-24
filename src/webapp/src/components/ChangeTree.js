@@ -89,7 +89,7 @@ function Rows({ nodes, expanded, onExpand, selection }) {
   );
 }
 
-export default function ChangeTree({ title, tree, action, busy, onApply, onDiff, staged }) {
+export default function ChangeTree({ title, tree, action, busy, onApply, onDiff, onDiscard, staged }) {
   const [selected, setSelected] = useState(new Set());
   const [expanded, setExpanded] = useState(new Set());
   const paths = selectedPaths(tree.children, selected);
@@ -145,6 +145,7 @@ export default function ChangeTree({ title, tree, action, busy, onApply, onDiff,
             <PixelButton disabled={busy} onClick={() => onDiff(paths)}>
               {count ? 'Diff selected' : 'Diff all'}
             </PixelButton>
+            {onDiscard && <PixelButton disabled={busy || !count} onClick={() => onDiscard(paths)}>Discard selected</PixelButton>}
             <PixelButton disabled={busy} onClick={() => apply(count === 0)}>
               {count ? `${action} (${count})` : `${action} all`}
             </PixelButton>

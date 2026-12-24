@@ -67,7 +67,7 @@ func runPublish(ctx context.Context, service *project.Service, args []string, rp
 	return err
 }
 
-func runReviews(ctx context.Context, service *project.Service, args []string, rpcEndpoint string, client *http.Client, stdout io.Writer) error {
+func runReviews(ctx context.Context, service *project.Service, args []string, rpcEndpoint, account string, client *http.Client, stdout io.Writer) error {
 	target := ""
 	if len(args) > 1 {
 		return errors.New("usage: bonafile reviews [project-or-branch]")
@@ -97,6 +97,10 @@ func runReviews(ctx context.Context, service *project.Service, args []string, rp
 	if _, err := fmt.Fprintf(stdout, "%s %s\n", style.heading("Pending reviews for"), style.brand(target)); err != nil {
 		return err
 	}
+	ctx, err = unlockCheckout(ctx, service, target)
+	if err != nil {
+		return err
+	}
 	for _, cid := range pending {
 		info, _ := service.PatchInfo(ctx, cid)
 		label := info.Title
@@ -106,6 +110,27 @@ func runReviews(ctx context.Context, service *project.Service, args []string, rp
 		if _, err := fmt.Fprintf(stdout, "  %s  %s\n", style.hash(cid), label); err != nil {
 			return err
 		}
+		if info.Description != "" {
+			fmt.Fprintln(stdout, "    "+info.Description)
+		}
+		review, readErr := chain.ReadReview(ctx, manifest, rpcEndpoint, target, cid, account, client)
+		if readErr != nil {
+			fmt.Fprintf(stdout, "    Review status unavailable: %v\n", readErr)
+			continue
+		}
+		kind := "Commit"
+		if review.Rebase {
+			kind = "Rebase"
+		} else if review.Source != "" {
+			kind = "Merge"
+		}
+		fmt.Fprintf(stdout, "    %s  %s/%s VP  ·  %s\n", kind, review.Approvals, review.Required, review.Proposer.Hex())
+		if review.Stale {
+			fmt.Fprintln(stdout, "    Target history changed")
+		} else if review.Voted {
+			fmt.Fprintln(stdout, "    Approved by this account")
+		}
+
 	}
 	return nil
 }
@@ -113,6 +138,7 @@ func runReviews(ctx context.Context, service *project.Service, args []string, rp
 func runVote(ctx context.Context, args []string, rpcEndpoint, from string, signer *chain.TransactionSigner, client *http.Client, stdout, stderr io.Writer) error {
 	flags := flag.NewFlagSet("bonafile vote", flag.ContinueOnError)
 	flags.SetOutput(stderr)
+	target := flags.String("project", "", "project or branch to vote on (defaults to current checkout)")
 	approve := flags.Bool("approve", false, "approve the pending review")
 	withdraw := flags.Bool("withdraw", false, "withdraw your existing approval")
 	if err := flags.Parse(args); err != nil {
@@ -121,9 +147,13 @@ func runVote(ctx context.Context, args []string, rpcEndpoint, from string, signe
 	if len(flags.Args()) != 1 || *approve == *withdraw {
 		return errors.New("usage: bonafile vote (--approve | --withdraw) <cid>")
 	}
-	name, _, err := currentProject()
-	if err != nil {
-		return err
+	name := *target
+	if name == "" {
+		current, _, err := currentProject()
+		if err != nil {
+			return err
+		}
+		name = current
 	}
 	manifest, err := deploymentManifest()
 	if err != nil {

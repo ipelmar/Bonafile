@@ -38,6 +38,32 @@ Bonafile is in development. It provides core source-control and review workflows
 - Run the local app, publish and seed the web app, and independently select project histories to seed through the CLI services menu.
 - Pinning controls whether this Kubo node provides selected content. Turning seeding off removes the pin; it does not intentionally delete the stored IPFS blocks or erase the project from the network.
 
+## Repository workflows in the web app and CLI
+
+| Task | Web app | CLI |
+| --- | --- | --- |
+| Create and share | New project, choose public or private | `create [--private] NAME [FOLDER]` |
+| Work locally without publishing | New project → Local checkout only. Reopen from Home → Local checkouts. | `init NAME FOLDER`, `projects --local` |
+| Clone to disk | Local version → enter the existing parent folder → Clone checkout | Run `clone NAME` in the parent directory |
+| Browse a revision | Project tree, file preview, History → commit CID | `snapshot [--commit CID] NAME list` or `show PATH` |
+| Read project documentation | Root README panel below the tree | `snapshot NAME readme` prints the Markdown source |
+| Download a snapshot | History → Download project ZIP in the revision being viewed | `snapshot NAME zip > project.zip` |
+| Inspect accepted history | History, file diff and blame | `snapshot NAME history`, `diff` or `blame PATH` as snapshot actions |
+| Inspect pending changes | Development → Pending approvals → Preview changes | `reviews NAME` then `snapshot --proposal CID NAME list` or `show PATH` |
+| Stage, unstage, discard | Working tree → Choose files. Select paths before **Discard selected**. The dialog reports the recovery directory. | `stage`, `unstage`, `restore --discard PATH` |
+| Return all local commits and staging to the working tree | Working tree → Return local changes to unstaged | `reset-local --confirm` |
+| Commit, publish and vote | Working tree and Pending approvals | `commit`, `publish`, `reviews`, `vote` |
+| Branch, fork, checkout and sync | Branches panel and Sync dialog | `branch`, `branch create`, `branch fork`, `checkout`, `update` |
+| Merge, resolve and rebase | Branches → Request a merge or Rebase | `merge`, `rebase`, `reflog` |
+| Inspect or change project seeding | Local version → Seed project or Stop seeding. IPFS availability shows per-object detail. | `services` → select project; **Enter** toggles seeding, **d** inspects it |
+| Contributors and distribution | Project team and development distribution panels | `contributors`, `distribution` |
+
+To vote from outside a checkout, use `bonafile vote --project NAME --approve CID` (or `--withdraw`). The reviews list shows the proposal type, proposer, voting weight and stale status. Pass the global `--from ADDRESS` to display your approval.
+
+The README panel recognizes root files named README.md, README.markdown, README or README.txt in that order, ignoring case. Relative file links open the file preview and relative images use the same revision. Private projects use the unlocked project key. If a newly installed UI feature is missing, check the [upgrade steps](#upgrade-an-existing-installation) and the web build served by your running client.
+
+Snapshot commands work outside a checkout. Use the project or full branch ID. Add `--commit CID` before the project name for an accepted revision or `--proposal CID` for a pending review on the current contract. ZIP and file contents go to standard output. A ZIP contains project files; use Clone for a working directory with Bonafile metadata.
+
 ## Repository layout
 
 | Path | Responsibility |
@@ -73,6 +99,8 @@ bonafile services
 The interactive menu manages the Bonafile local app, the published web app, and histories from the local checkout registry. After `bonafile clone`, open `bonafile services` from the same directory, or press **r** to refresh an open menu that uses the same registry. Select the project and press **Enter** to start seeding its history. The Bonafile app serves the UI and its local API at `http://127.0.0.1:8000`. Quit the menu with **q** to leave the selected background services running.
 
 Press **d** on a project or the published web app for per-object pin and local root status. Use **←/→** to page through CIDs and **p** to look for IPFS providers. On a repository page, **IPFS availability → Check availability** shows the same information for its patches.
+
+Seeding a project pins its history objects on this node so peers can request them. Stop seeding releases Bonafile’s pins for the selection. Your local checkout stays on disk, and peers that retained their own copies can still serve them. Objects shared with another selected project may remain pinned.
 
 The local check reads root blocks without fetching them. A missing root can still be fetched from another node. The provider count is the number of distinct remote peers observed during a bounded lookup. It can be partial, and an advertised root does not confirm that all linked blocks can be retrieved.
 
@@ -355,7 +383,7 @@ These local copies persist until you remove them. They are excluded from project
 
 ### Resolve a branch merge
 
-Request a merge in the branch panel or run `bonafile merge -m "Merge feature" feature main`. Bonafile uses Git’s three-way file merge for supported text files. When edits overlap, the web panel lets you compare the base, source and target, select either side, delete the path, or enter the final text. Folder choices apply to the entire subtree.
+Request a merge in the branch panel or run `bonafile merge -m "Merge feature" feature main`. Bonafile uses Git’s three-way file merge for supported text files. When edits overlap, the web resolver shows source and target side by side. Expand **Common ancestor** to see the base. Choose **Use target**, **Use source**, **Edit from target**, **Edit from source**, **Write result**, or **Delete path**. Switch between files without losing edits and select **Request review** once every conflict is resolved. Folder choices apply to the entire subtree.
 
 The CLI prints conflicting checkout-relative paths and a lease covering both accepted branch histories. Retry with that exact lease and one choice per conflict, for example:
 

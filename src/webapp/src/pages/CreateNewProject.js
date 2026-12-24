@@ -56,16 +56,17 @@ const CreateNewProject = () => {
     const reducedMotion = useReducedMotion();
     const [isPrivate, setPrivate] = useState(false);
     const [password, setPassword] = useState('');
+    const [localOnly, setLocalOnly] = useState(false);
     const prepared = useRef(null);
 
 
     const createProjectFunction = async () => {
         if (load) return;
-        if (!contract) {
+        if (!contract && !localOnly) {
             setError('Connect your wallet before creating a project.');
             return;
         }
-        if (typeof contract.createBranch === 'function' &&
+        if (typeof contract?.createBranch === 'function' &&
             (!/^[a-z0-9_ .-]{1,60}$/i.test(name) || name.startsWith('.') || name !== name.trim())) {
             setError('Use 1–60 letters, numbers, spaces, dashes, underscores, or dots for the project name.');
             return;
@@ -74,6 +75,11 @@ const CreateNewProject = () => {
         setAuthorizationRequired(false);
         setLoad(true);
         try {
+            if (localOnly) {
+                await localAPI('upload', { path, name });
+                navigate('/local/' + encodeURIComponent(name));
+                return;
+            }
             await checkTransactionAccount();
             if (!prepared.current || !isPrivate) {
                 prepared.current = await localAPI('upload', isPrivate ? { path, name, private: true, password } : { path, name });
@@ -169,10 +175,11 @@ const CreateNewProject = () => {
                                 <input autoFocus value={name} onChange={event => setName(event.target.value)}
                                     className='newProjectInput' placeholder='Project name' maxLength={60} required />
                             </label>
-                            <ProjectVisibility isPrivate={isPrivate} onChange={value => {
+                            <label><input type="checkbox" checked={localOnly} onChange={event => {setLocalOnly(event.target.checked);setPrivate(false);setPassword('');prepared.current=null;}} />Local checkout only</label>
+                            {!localOnly && <ProjectVisibility isPrivate={isPrivate} onChange={value => {
                                 setPrivate(value);
                                 if (!value) setPassword('');
-                            }} />
+                            }} />}
                             {isPrivate && (
                                 <motion.div className='create-password-field'
                                     initial={reducedMotion ? false : { opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }}>
@@ -189,7 +196,7 @@ const CreateNewProject = () => {
                             <div className='create-project-summary'>
                                 <PixelIcon name={isPrivate ? 'lock' : 'project'} size={19} />
                                 <strong>{name}</strong>
-                                <small>{isPrivate ? 'Private' : 'Public'}</small>
+                                <small>{localOnly ? 'Local only' : isPrivate ? 'Private' : 'Public'}</small>
                             </div>
                             <label htmlFor='create-project-folder'><span>Local folder path</span></label>
                             <div className='create-path-row'>

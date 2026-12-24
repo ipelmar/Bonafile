@@ -71,6 +71,10 @@ func registerStaging(post registerPOST, service *project.Service) {
 		}
 		return response{"tracked": true, "status": status}, err
 	})
+	post("restore_worktree", func(r *http.Request, in input) (response, error) {
+		backup, err := service.RestoreWithBackup(r.Context(), in.Name, in.Paths, in.All, false)
+		return response{"backup": backup}, err
+	})
 	post("stage_changes", func(r *http.Request, in input) (response, error) {
 		return message("success", service.Stage(r.Context(), in.Name, in.Paths, in.All, in.Unstage))
 	})

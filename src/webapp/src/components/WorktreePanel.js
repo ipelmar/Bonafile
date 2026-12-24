@@ -24,13 +24,14 @@ export default function WorktreePanel({ name, refreshKey, contract, onPublish, o
   const [commitDialog, setCommitDialog] = useState(false);
   const [amendCommit, setAmendCommit] = useState(false);
   const [choosing, setChoosing] = useState(false);
+  const [backup, setBackup] = useState('');
   const [diffView, setDiffView] = useState(null);
 
   const refresh = useCallback(async () => {
     try {
       const snapshot = await localAPI('worktree_status', { name });
       setWorktree(snapshot);
-      if (snapshot.tracked) {
+      if (snapshot.tracked && contract) {
         setAcceptedChanges(await contract.getChangesOrProposals(name, true));
         if (reviewWorkflow) {
           if (!name.includes('@')) {
@@ -130,7 +131,7 @@ export default function WorktreePanel({ name, refreshKey, contract, onPublish, o
       {error && <p role='alert' className='worktree-unstaged'>{error}</p>}
       {!worktree && !error && <p role='status'>Checking local changes…</p>}
       {worktree && !worktree.tracked && <p className='worktree-compact-status'>Not checked out locally.</p>}
-      {status?.rebase && <>
+      {status?.rebase && contract && <>
         <p>Rebasing onto {status.rebase.onto} · {status.rebase.step}/{status.rebase.total}</p>
         <RebaseDialog key={name} name={name} branches={[name]} contract={contract} resume onChange={refresh} />
       </>}
@@ -176,7 +177,7 @@ export default function WorktreePanel({ name, refreshKey, contract, onPublish, o
                     {commit.cid && <code className='worktree-commit-cid' title={commit.cid}>{commit.cid}</code>}
                   </div>
                   <div className='worktree-commit-action'>
-                  {commit.submitted ? <small className='worktree-commit-status'>Awaiting acceptance</small> : (!reviewWorkflow || canPropose) && (
+                  {commit.submitted ? <small className='worktree-commit-status'>Awaiting acceptance</small> : contract && (!reviewWorkflow || canPropose) && (
                     <PixelButton type='button' disabled={busy || index !== 0 || needsUpdate}
                       onClick={() => run(() => publish(commit))}>
                       {reviewWorkflow ? 'Request commit review' : 'Propose commit'}
@@ -186,7 +187,7 @@ export default function WorktreePanel({ name, refreshKey, contract, onPublish, o
                 </li>
               ))}
             </ul>
-            {(status.commits.length > 0 || status.staged.length > 0) && ((needsUpdate && !nextAlreadyAccepted) || (reviewWorkflow && !canPropose)) && (
+            {(status.commits.length > 0 || status.staged.length > 0) && (
               <PixelButton type='button' disabled={busy} onClick={() => {
                 if (window.confirm('Return local commits and staging to unstaged changes? Your working files and on-chain proposals will be kept.')) {
                   run(() => localAPI('reset_local', { name }));
@@ -201,10 +202,18 @@ export default function WorktreePanel({ name, refreshKey, contract, onPublish, o
           backdropClassName='change-backdrop'
           onClose={() => diffView ? setDiffView(null) : setChoosing(false)}>
           {error && <p role='alert' className='worktree-unstaged'>{error}</p>}
+          {backup && <p role='status'>Recovery copy: <code>{backup}</code></p>}
           <div className='change-columns' hidden={Boolean(diffView)}>
             <ChangeTree
               title='Unstaged' tree={unstaged} action='Stage' busy={busy}
               onDiff={paths => showDiff(paths, false)}
+              onDiscard={paths => {
+                if (!window.confirm(`Discard unstaged changes for ${paths.join(', ')} and restore the staged version?`)) return;
+                run(async () => {
+                  const result = await localAPI('restore_worktree', { name, paths });
+                  setBackup(result.backup || '');
+                });
+              }}
               onApply={(paths, all) => run(() => localAPI('stage_changes', { name, paths, all }))}
             />
             <ChangeTree

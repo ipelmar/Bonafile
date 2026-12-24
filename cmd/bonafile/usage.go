@@ -15,8 +15,11 @@ func printUsage(out io.Writer) {
 	fmt.Fprintf(out, "%s\n", style.heading("WORKSPACE"))
 	fmt.Fprintln(out, `  services                 Manage the local app and per-project IPFS seeding
   create [--private] <name> [folder]   Create a project locally and publish it on-chain
+  snapshot [--commit CID | --proposal CID] <project> <history|list|readme|show PATH|diff|blame PATH|zip>
+                           Browse or export accepted repository content
   clone <project-name>     Download a project into the current directory
   init <project> <folder>  Track an existing folder and store its base snapshot
+  reset-local --confirm    Return local commits and staging to unstaged changes
   status                   Show staged, unstaged, and local commits for this checkout
   stage [paths…]           Stage paths in this checkout (use --all to stage everything)
   unstage [paths…]         Remove paths from the index (use --all to unstage everything)
@@ -39,7 +42,7 @@ func printUsage(out io.Writer) {
   vote --approve <cid>     Vote on a pending review (or --withdraw)
   merge -m <title> <source> [target]  Propose merging branches`)
 	fmt.Fprintf(out, "\n%s\n", style.heading("NETWORK & IDENTITY"))
-	fmt.Fprintln(out, `  projects                 List on-chain projects
+	fmt.Fprintln(out, `  projects [--local]       List on-chain projects or local checkouts
   info [project]           Show project history and contributor summary
   contributors [project]   Show contributors and voting power
   distribution [action]    View or manage voting-token distribution

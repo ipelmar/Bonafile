@@ -87,3 +87,21 @@ test('offers reconnection without uploading or sending from an unauthorized acco
   expect(connectWallet).toHaveBeenCalledWith({ reauthorize: true });
   expect(createProject).not.toHaveBeenCalled();
 });
+
+test('initializes a local-only checkout without a contract transaction', async () => {
+  const checkTransactionAccount = vi.fn();
+  useWallet.mockReturnValue({ contract: null, checkTransactionAccount });
+  localAPI.mockResolvedValue({ ipfsCID: 'Base' });
+  render(<MemoryRouter><Routes>
+    <Route path="/" element={<CreateNewProject />} />
+    <Route path="/local/:projectName" element={<ProjectRoute />} />
+  </Routes></MemoryRouter>);
+  fireEvent.change(screen.getByPlaceholderText('Project name'), {target:{value:'Local demo'}});
+  fireEvent.click(screen.getByLabelText('Local checkout only'));
+  fireEvent.click(screen.getByRole('button', {name:/continue/i}));
+  fireEvent.change(screen.getByLabelText('Local folder path'), {target:{value:'/tmp/demo'}});
+  fireEvent.click(screen.getByRole('button', {name:/create project/i}));
+  await screen.findByRole('heading',{name:'Local demo'});
+  expect(checkTransactionAccount).not.toHaveBeenCalled();
+  expect(localAPI).toHaveBeenCalledWith('upload',{name:'Local demo',path:'/tmp/demo'});
+});

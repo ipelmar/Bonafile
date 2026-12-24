@@ -138,7 +138,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	}
 
 	switch command {
-	case "create", "init", "projects", "info", "contributors", "distribution":
+	case "reviews", "vote", "snapshot", "create", "init", "projects", "info", "contributors", "distribution":
 	case "clone":
 		if len(commandArgs) == 1 {
 			ctx, err = unlockCheckout(ctx, service, commandArgs[0])
@@ -153,8 +153,18 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	}
 
 	switch command {
+	case "snapshot":
+		return runSnapshot(ctx, service, commandArgs, chainEndpoint, httpClient, stdout, stderr)
 	case "create":
-		return runCreate(ctx, service, commandArgs, chainEndpoint, chainAccount, txSigner, httpClient, stdout)
+		seed := func(name string) error {
+			controller, err := services.New(services.Options{Endpoint: endpoint, Projects: *state, Timeout: *timeout, ListenAddress: *listen}, store, service)
+			if err != nil {
+				return err
+			}
+			_, err = controller.Toggle(ctx, "project:"+name, true)
+			return err
+		}
+		return runCreate(ctx, service, commandArgs, chainEndpoint, chainAccount, txSigner, httpClient, stdout, seed)
 	case "init":
 		if len(commandArgs) != 2 {
 			return errors.New("usage: bonafile init <project> <existing-folder>")
@@ -166,6 +176,15 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		style := styleFor(stdout)
 		_, err = fmt.Fprintf(stdout, "%s %s at %s\n%s %s\n", style.success("Initialized"), style.brand(commandArgs[0]), commandArgs[1], style.muted("Base snapshot:"), style.hash(cid))
 		return err
+	case "reset-local":
+		if len(commandArgs) != 1 || commandArgs[0] != "--confirm" {
+			return errors.New("use reset-local --confirm to return all local commits and staging to unstaged changes")
+		}
+		name, err := attachCurrentCheckout(service)
+		if err != nil {
+			return err
+		}
+		return service.ResetLocal(name)
 	case "status":
 		if len(commandArgs) != 0 {
 			return errors.New("status uses the checkout in the current directory and takes no project name")
@@ -206,12 +225,24 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	case "publish":
 		return runPublish(ctx, service, commandArgs, chainEndpoint, chainAccount, txSigner, httpClient, stdout)
 	case "reviews":
-		return runReviews(ctx, service, commandArgs, chainEndpoint, httpClient, stdout)
+		return runReviews(ctx, service, commandArgs, chainEndpoint, chainAccount, httpClient, stdout)
 	case "vote":
 		return runVote(ctx, commandArgs, chainEndpoint, chainAccount, txSigner, httpClient, stdout, stderr)
 	case "merge":
 		return runMerge(ctx, service, commandArgs, chainEndpoint, chainAccount, txSigner, httpClient, stdout, stderr)
 	case "projects":
+		if len(commandArgs) == 1 && commandArgs[0] == "--local" {
+			names, err := service.Projects()
+			if err != nil {
+				return err
+			}
+			for _, name := range names {
+				if _, err = fmt.Fprintln(stdout, name); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
 		return runProjects(ctx, commandArgs, chainEndpoint, httpClient, stdout)
 	case "info":
 		return runInfo(ctx, commandArgs, chainEndpoint, httpClient, stdout)

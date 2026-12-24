@@ -3,6 +3,7 @@ package localapi
 
 import (
 	"context"
+	"errors"
 	"github.com/ipelmar/bonafile/src/config"
 	"io/fs"
 	"net"
@@ -19,6 +20,7 @@ import (
 
 type registerPOST func(string, action)
 type SeedProject func(context.Context, string) error
+type SetProjectSeeding func(context.Context, string, bool) error
 type GetLocalNodeInfo func(context.Context) (LocalNodeInfo, error)
 
 type InspectIPFS func(context.Context, []string, bool) (services.Availability, error)
@@ -42,6 +44,18 @@ func NewWithLocalNodeInfo(service *project.Service, web fs.FS, timeout time.Dura
 }
 
 func NewWithNodeServices(service *project.Service, web fs.FS, timeout time.Duration, seedProject SeedProject, getLocalNodeInfo GetLocalNodeInfo, inspect InspectIPFS, configuredOrigins ...string) http.Handler {
+	var toggle SetProjectSeeding
+	if seedProject != nil {
+		toggle = func(ctx context.Context, name string, enabled bool) error {
+			if !enabled {
+				return errors.New("unseeding is unavailable on this server")
+			}
+			return seedProject(ctx, name)
+		}
+	}
+	return NewWithProjectSeeding(service, web, timeout, toggle, getLocalNodeInfo, inspect, configuredOrigins...)
+}
+func NewWithProjectSeeding(service *project.Service, web fs.FS, timeout time.Duration, seedProject SetProjectSeeding, getLocalNodeInfo GetLocalNodeInfo, inspect InspectIPFS, configuredOrigins ...string) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET "+config.LocalHealthPath, func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set(config.LocalPIDHeader, strconv.Itoa(os.Getpid()))
@@ -59,7 +73,7 @@ func NewWithNodeServices(service *project.Service, web fs.FS, timeout time.Durat
 			"rebase": true, "upload": true, "download_project": true, "accept_change": true, "accept_remove": true,
 			"update_project": true, "save_changes": true, "upload_changes": true, "confirm_upload": true,
 			"delete_change": true, "checkout_branch": true, "stage_changes": true, "commit_changes": true,
-			"publish_commit": true, "confirm_commit": true, "reset_local": true, "seed_project": true,
+			"publish_commit": true, "confirm_commit": true, "reset_local": true, "seed_project": true, "unseed_project": true, "restore_worktree": true,
 		}
 		var publish func(input)
 		if mutations[path] {

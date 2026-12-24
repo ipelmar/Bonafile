@@ -12,7 +12,7 @@ import (
 	"github.com/ipelmar/bonafile/src/project"
 )
 
-func registerProjects(mux *http.ServeMux, post registerPOST, service *project.Service, timeout time.Duration, seedProject SeedProject) {
+func registerProjects(mux *http.ServeMux, post registerPOST, service *project.Service, timeout time.Duration, seedProject SetProjectSeeding) {
 	mux.HandleFunc("POST /api/download_project_archive", func(w http.ResponseWriter, r *http.Request) {
 		in, ok := decodeInput(w, r)
 		if !ok {
@@ -69,12 +69,14 @@ func registerProjects(mux *http.ServeMux, post registerPOST, service *project.Se
 		cid, err := service.Create(r.Context(), in.Name, in.Path)
 		return response{"ipfsCID": cid}, err
 	})
-	post("seed_project", func(r *http.Request, in input) (response, error) {
-		if seedProject == nil {
-			return nil, errors.New("automatic project seeding is unavailable in this server")
-		}
-		return message("success", seedProject(r.Context(), in.Name))
-	})
+	for route, enabled := range map[string]bool{"seed_project": true, "unseed_project": false} {
+		post(route, func(r *http.Request, in input) (response, error) {
+			if seedProject == nil {
+				return nil, errors.New("project seeding is unavailable on this server")
+			}
+			return message("success", seedProject(r.Context(), in.Name, enabled))
+		})
+	}
 	post("download_project", func(r *http.Request, in input) (response, error) {
 		return message(service.Download(r.Context(), in.FileName, in.Path, in.Changes))
 	})
