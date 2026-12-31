@@ -3,7 +3,7 @@ module github.com/ipelmar/bonafile
 go 1.26.0
 
 require (
-	github.com/ethereum/go-ethereum v1.17.11
+	github.com/ethereum/go-ethereum v1.17.12
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/gorilla/websocket v1.5.3
 	github.com/ipfs/go-cid v0.6.1
