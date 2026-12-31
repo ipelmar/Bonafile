@@ -19,6 +19,7 @@ import (
 
 func Scan(ctx context.Context, root *os.Root) (Tree, error) {
 	tree := Empty()
+	var textBuffer []byte
 	err := fs.WalkDir(root.FS(), ".", func(name string, entry fs.DirEntry, err error) error {
 		if err != nil || name == "." {
 			return err
@@ -49,14 +50,12 @@ func Scan(ctx context.Context, root *os.Root) (Tree, error) {
 		defer file.Close()
 		hash := sha256.New()
 		if IsText(name) {
-			data, err := io.ReadAll(io.LimitReader(file, maxTextFileBytes+1))
-			if err != nil {
-				return err
+			if textBuffer == nil {
+				textBuffer = make([]byte, 32<<10)
 			}
-			if len(data) > maxTextFileBytes {
-				return fmt.Errorf("text file %q exceeds 32 MiB", name)
+			if err := hashWorktreeText(ctx, hash, file, textBuffer); err != nil {
+				return fmt.Errorf("hash text file %q: %w", name, err)
 			}
-			io.WriteString(hash, normalizeText(string(data)))
 		} else {
 			encoder := base64.NewEncoder(base64.StdEncoding, hash)
 			if _, err := io.Copy(encoder, file); err != nil {
