@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ipelmar/bonafile/src/project"
 	"github.com/ipelmar/bonafile/src/storage"
 )
 
@@ -54,6 +55,35 @@ func TestStorTorRemoteDirectory(t *testing.T) {
 		case <-ctx.Done():
 			t.Fatalf("sender did not advertise %s: %v", identifier, err)
 		case <-time.After(250 * time.Millisecond):
+		}
+	}
+	local, err := receiver.Identity(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	observed, err := storage.NewRouter(receiver, nil).ConfirmRemoteCopies(ctx, identifier, local.ID)
+	if err != nil || observed == nil || observed.Confirmed != 1 {
+		t.Fatalf("confirmed remote copies = %v, %v", observed, err)
+	}
+	registry, err := project.New(t.TempDir(), receiver)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := registry.FetchMissingHistory(ctx, []string{identifier})
+	if err != nil || len(result) != 1 || result[0].State != "fetched" {
+		t.Fatalf("remote history repair: %v, %v", result, err)
+	}
+	if directory := os.Getenv("STORTOR_TEST_RECEIVER_REPOSITORY"); directory != "" {
+		links, err := receiver.Links(ctx, identifier, "nested")
+		if err != nil || links["patch.txt"] == "" {
+			t.Fatalf("find nested child: %v, %v", links, err)
+		}
+		if err := os.Remove(filepath.Join(directory, "blocks", links["patch.txt"])); err != nil {
+			t.Fatal(err)
+		}
+		result, err := registry.FetchMissingHistory(ctx, []string{identifier})
+		if err != nil || len(result) != 1 || result[0].State != "fetched" {
+			t.Fatalf("partially cached history repair: %v, %v", result, err)
 		}
 	}
 	var downloaded bytes.Buffer

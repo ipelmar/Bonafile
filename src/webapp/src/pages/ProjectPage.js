@@ -520,7 +520,16 @@ const ProjectPage = () => {
           repositoryChanges={project.repositoryChanges}
           status={project.localStatus}
         />
-        <ProjectAvailability key={`availability:${projectName}`} cids={Array.from(new Set([
+        <ProjectAvailability key={`availability:${projectName}`}
+          history={[
+            ...(ipfsHistory?.projectName === projectName ? ipfsHistory.changes : []),
+            ...(isPrivateProject(projectName) ? [repositoryID(projectName).slice('private-'.length), projectName.split('@')[1]].filter(Boolean) : []),
+          ]}
+          onRepaired={() => getProjectDetails().catch(error => {
+            setLoadError(error.message || 'Could not retrieve project data.');
+            setLoading(false);
+          })}
+          cids={Array.from(new Set([
           ...(ipfsHistory?.projectName === projectName ? ipfsHistory.changes : []),
           ...(proposalCID ? [proposalCID] : []),
           ...(isPrivateProject(projectName) ? [repositoryID(projectName).slice('private-'.length), projectName.split('@')[1]].filter(Boolean) : []),

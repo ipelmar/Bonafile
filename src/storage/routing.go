@@ -18,6 +18,8 @@ type objectBackend interface {
 	Unpin(context.Context, string) error
 	IsPinned(context.Context, string) (bool, error)
 	HasLocalRoot(context.Context, string) (bool, error)
+	HasCompleteLocal(context.Context, string) (bool, error)
+	FetchDAG(context.Context, string) error
 	FindProviders(context.Context, string, int) (map[string]struct{}, error)
 }
 

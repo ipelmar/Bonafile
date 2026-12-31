@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -119,6 +120,13 @@ func TestStorTorDaemonWorkflow(t *testing.T) {
 		t.Fatalf("unlock private CID: %q, %v", label, err)
 	}
 	testBothBackends(t, ctx, client)
+	t.Run("stortor-partial-cache", func(t *testing.T) {
+		checkPartialCache(t, ctx, client, func(child string) {
+			if err := os.Remove(filepath.Join(repository, "blocks", child)); err != nil {
+				t.Fatal(err)
+			}
+		})
+	})
 }
 
 func testBothBackends(t *testing.T, ctx context.Context, stortorClient *storage.Client) {
@@ -131,6 +139,22 @@ func testBothBackends(t *testing.T, ctx context.Context, stortorClient *storage.
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Run("kubo-partial-cache", func(t *testing.T) {
+		checkPartialCache(t, ctx, kubo, func(child string) {
+			request, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint+"/api/v0/block/rm?arg="+url.QueryEscape(child), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			response, err := http.DefaultClient.Do(request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer response.Body.Close()
+			if response.StatusCode != http.StatusOK {
+				t.Fatalf("remove Kubo child: %s", response.Status)
+			}
+		})
+	})
 	service, err := project.New(t.TempDir(), storage.NewRouter(stortorClient, kubo))
 	if err != nil {
 		t.Fatal(err)
@@ -162,5 +186,42 @@ func testBothBackends(t *testing.T, ctx context.Context, stortorClient *storage.
 				t.Fatalf("commit on %s: %q, %v", backend, change, err)
 			}
 		})
+	}
+}
+
+type localCacheFixture interface {
+	AddDirectory(context.Context, string) (string, error)
+	Unpin(context.Context, string) error
+	Links(context.Context, string, string) (map[string]string, error)
+	HasLocalRoot(context.Context, string) (bool, error)
+	HasCompleteLocal(context.Context, string) (bool, error)
+}
+
+func checkPartialCache(t *testing.T, ctx context.Context, cache localCacheFixture, removeChild func(string)) {
+	t.Helper()
+	source := t.TempDir()
+	if err := os.WriteFile(filepath.Join(source, "missing.txt"), []byte(t.Name()+" only child"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	root, err := cache.AddDirectory(ctx, source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if complete, err := cache.HasCompleteLocal(ctx, root); err != nil || !complete {
+		t.Fatalf("complete cache: %v, %v", complete, err)
+	}
+	links, err := cache.Links(ctx, root, ".")
+	if err != nil || links["missing.txt"] == "" {
+		t.Fatalf("cache child: %v, %v", links, err)
+	}
+	if err := cache.Unpin(ctx, root); err != nil {
+		t.Fatal(err)
+	}
+	removeChild(links["missing.txt"])
+	if present, err := cache.HasLocalRoot(ctx, root); err != nil || !present {
+		t.Fatalf("cached root: %t, %v", present, err)
+	}
+	if complete, err := cache.HasCompleteLocal(ctx, root); err != nil || complete {
+		t.Fatalf("partial cache: %t, %v", complete, err)
 	}
 }
