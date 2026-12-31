@@ -300,7 +300,7 @@ const AccountPage = () => {
                         <header className='account-projects-heading'><h2><PixelIcon name='sparkle' size={18} /> Your local node</h2><span>Visible to you on this device</span></header>
                         <div className='account-node-grid'>
                             <div className='account-node-card'><small>NODE ID</small><code title={nodeInfo.nodeId}>{nodeInfoLoading ? 'Checking…' : nodeInfo.nodeId || 'Node unavailable'}</code></div>
-                            <div className='account-node-card'><small>IPFS STATUS</small><strong className={nodeInfo.ipfsOnline ? 'account-node-online' : ''}>{nodeInfoLoading ? 'Checking…' : nodeInfo.ipfsOnline ? 'Online' : 'Offline'}</strong></div>
+                            <div className='account-node-card'><small>STORAGE STATUS</small><strong className={nodeInfo.ipfsOnline ? 'account-node-online' : ''}>{nodeInfoLoading ? 'Checking…' : nodeInfo.ipfsOnline ? 'Online' : 'Offline'}</strong></div>
                             <div className='account-node-seeds'>
                                 <small>SEEDING ON THIS NODE</small>
                                 <div>{nodeInfoLoading ? <span>Checking local services…</span> : nodeInfo.seededProjects.length

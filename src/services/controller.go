@@ -10,6 +10,7 @@ import (
 	"github.com/ipelmar/bonafile/src/config"
 	"github.com/ipelmar/bonafile/src/daemon"
 	"github.com/ipelmar/bonafile/src/site"
+	"github.com/ipelmar/bonafile/src/storage"
 )
 
 const (
@@ -23,6 +24,7 @@ type Storage interface {
 
 type Options struct {
 	Endpoint      string
+	StorTorSocket string
 	ListenAddress string
 	Projects      string
 	WebDirectory  string
@@ -49,8 +51,8 @@ type Controller struct {
 	root       string
 }
 
-func New(options Options, storage Storage, projectSources ...LocalProjects) (*Controller, error) {
-	if storage == nil {
+func New(options Options, backendStorage Storage, projectSources ...LocalProjects) (*Controller, error) {
+	if backendStorage == nil {
 		return nil, errors.New("IPFS storage is required")
 	}
 	if options.Timeout <= 0 {
@@ -60,7 +62,11 @@ func New(options Options, storage Storage, projectSources ...LocalProjects) (*Co
 	if err != nil {
 		return nil, err
 	}
-	siteService, err := site.New(storage)
+	var webStorage site.Storage = backendStorage
+	if router, ok := backendStorage.(*storage.Router); ok {
+		webStorage = router.WebStorage()
+	}
+	siteService, err := site.New(webStorage)
 	if err != nil {
 		return nil, err
 	}
@@ -78,7 +84,7 @@ func New(options Options, storage Storage, projectSources ...LocalProjects) (*Co
 	}
 	return &Controller{
 		options:    options,
-		storage:    storage,
+		storage:    backendStorage,
 		process:    process,
 		site:       siteService,
 		projects:   projects,

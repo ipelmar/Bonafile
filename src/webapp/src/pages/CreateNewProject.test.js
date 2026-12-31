@@ -46,13 +46,14 @@ test('opens the new project once the wallet confirms it', async () => {
   );
 
   fireEvent.change(screen.getByPlaceholderText('Project name'), { target: { value: 'Project #1' } });
+  fireEvent.change(screen.getByLabelText('Project storage'), { target: { value: 'stortor' } });
   fireEvent.click(screen.getByRole('button', { name: /continue/i }));
   fireEvent.click(screen.getByRole('button', { name: /paste folder path/i }));
   await screen.findByDisplayValue('/home/me/project');
   fireEvent.click(screen.getByRole('button', { name: /create project/i }));
 
   await waitFor(() => expect(wait).toHaveBeenCalledTimes(1));
-  expect(localAPI).toHaveBeenCalledWith('upload', { path: '/home/me/project', name: 'Project #1' });
+  expect(localAPI).toHaveBeenCalledWith('upload', { path: '/home/me/project', name: 'Project #1', storage_backend: 'stortor' });
   expect(createProject).toHaveBeenCalledWith('TestCID', 'Project #1');
   expect(screen.queryByRole('heading', { name: 'Project #1' })).toBeNull();
 
@@ -103,5 +104,5 @@ test('initializes a local-only checkout without a contract transaction', async (
   fireEvent.click(screen.getByRole('button', {name:/create project/i}));
   await screen.findByRole('heading',{name:'Local demo'});
   expect(checkTransactionAccount).not.toHaveBeenCalled();
-  expect(localAPI).toHaveBeenCalledWith('upload',{name:'Local demo',path:'/tmp/demo'});
+  expect(localAPI).toHaveBeenCalledWith('upload',{name:'Local demo',path:'/tmp/demo',storage_backend:'ipfs'});
 });

@@ -2,7 +2,7 @@ const unlocked = new Map();
 const labels = new Map();
 
 export const repositoryID = name => name?.split('@')[0] || '';
-export const isPrivateProject = name => /^private-Qm[1-9A-HJ-NP-Za-km-z]{44}$/.test(repositoryID(name));
+export const isPrivateProject = name => /^private-(?:Qm[1-9A-HJ-NP-Za-km-z]{44}|bafy[a-z2-7]{55})$/.test(repositoryID(name));
 
 const sessionKey = id => `bonafile:private-project-key:${id}`;
 

@@ -7,6 +7,11 @@
 
 Bonafile is an open-source, Git-like collaboration tool that keeps shared project history on an EVM blockchain and project files on IPFS. It combines a local command-line client with a browser app for browsing projects and reviewing changes. Bonafile is under active development and is not yet a drop-in replacement for GitHub.
 
+
+Projects use IPFS by default. Choose **StorTor** under **Project storage** to share
+that project's snapshots and patches over Bettor and Relaytor. See the
+[optional StorTor setup](docs/README.md#optional-stortor-project-storage).
+
 ## Features
 
 - **Git-like local work:** create or clone a project, inspect staged and unstaged changes, stage selected files, commit locally, view history, diff changes, blame lines, and switch branches while updating your working files.

@@ -17,6 +17,8 @@ import (
 	"strings"
 
 	"github.com/ipelmar/bonafile/src/patch"
+	"github.com/ipelmar/bonafile/src/storage"
+	"github.com/ipfs/go-cid"
 	"golang.org/x/crypto/argon2"
 )
 
@@ -60,9 +62,16 @@ func privateKeyFrom(ctx context.Context) (privateKey, bool) {
 
 func IsPrivate(name string) bool {
 	root, _, _ := strings.Cut(name, "@")
-	cid, ok := strings.CutPrefix(root, privatePrefix)
-	return ok && len(cid) == 46 && strings.HasPrefix(cid, "Qm") &&
-		!strings.ContainsFunc(cid, func(c rune) bool {
+	identifier, ok := strings.CutPrefix(root, privatePrefix)
+	if !ok {
+		return false
+	}
+	if _, err := cid.Decode(identifier); err == nil {
+		return true
+	}
+	// Retain existing private project classification for legacy names.
+	return len(identifier) == 46 && strings.HasPrefix(identifier, "Qm") &&
+		!strings.ContainsFunc(identifier, func(c rune) bool {
 			return !strings.ContainsRune("123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz", c)
 		})
 }
@@ -193,6 +202,7 @@ func (s *Service) writePrivate(ctx context.Context, dir string, key privateKey) 
 func (s *Service) publishPatch(ctx context.Context, dir, name string, history []string) (string, error) {
 	encrypted := IsPrivate(name)
 	if len(history) != 0 {
+		ctx = storage.WithHistoryBackend(ctx, history)
 		store := s.store
 		links, err := store.Storage.Links(ctx, history[0], ".")
 		if err != nil {

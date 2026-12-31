@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/ipelmar/bonafile/src/storage"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -25,6 +26,7 @@ const (
 )
 
 func (c *Controller) ensureIPFS(ctx context.Context) error {
+	ctx, _ = storage.WithBackend(ctx, storage.IPFS)
 	if err := c.storage.Ready(ctx); err == nil {
 		_, managed, statusErr := c.process.Status("ipfs")
 		if statusErr != nil {
@@ -257,7 +259,7 @@ func (c *Controller) stopIPFSIfUnused(ctx context.Context) error {
 		return err
 	}
 	if cid != "" {
-		pinned, err := c.storage.IsPinned(ctx, cid)
+		_, pinned, err := c.site.Status(ctx)
 		if err != nil {
 			return fmt.Errorf("could not confirm the web app pin; leaving Kubo running: %w", err)
 		}

@@ -5,13 +5,13 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/ipelmar/bonafile/src/ipfs"
+	"github.com/ipelmar/bonafile/src/storage"
 )
 
 type availabilityFixture struct{}
 
-func (availabilityFixture) Identity(context.Context) (ipfs.Identity, error) {
-	return ipfs.Identity{ID: "local"}, nil
+func (availabilityFixture) Identity(context.Context) (storage.Identity, error) {
+	return storage.Identity{ID: "local"}, nil
 }
 
 func (availabilityFixture) IsPinned(_ context.Context, cid string) (bool, error) {

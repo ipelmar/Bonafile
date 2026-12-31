@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/ipelmar/bonafile/src/chain"
-	"github.com/ipelmar/bonafile/src/ipfs"
+	"github.com/ipelmar/bonafile/src/storage"
 )
 
 const (
@@ -20,7 +20,7 @@ const (
 )
 
 type AvailabilityStorage interface {
-	Identity(context.Context) (ipfs.Identity, error)
+	Identity(context.Context) (storage.Identity, error)
 	IsPinned(context.Context, string) (bool, error)
 	HasLocalRoot(context.Context, string) (bool, error)
 	FindProviders(context.Context, string, int) (map[string]struct{}, error)
@@ -42,34 +42,42 @@ type Availability struct {
 
 // InspectAvailability reports observed local roots and optional routing records.
 // It never pins, downloads, or changes the selected service's state.
-func InspectAvailability(ctx context.Context, storage AvailabilityStorage, cids []string, lookup bool) (Availability, error) {
+func InspectAvailability(ctx context.Context, backendStorage AvailabilityStorage, cids []string, lookup bool) (Availability, error) {
 	if len(cids) > AvailabilityPageSize {
 		return Availability{}, fmt.Errorf("check up to %d objects at a time", AvailabilityPageSize)
 	}
 	localCtx, cancel := context.WithTimeout(ctx, serviceStatusProbeTimeout)
 	defer cancel()
-	identity, err := storage.Identity(localCtx)
-	if err != nil {
-		return Availability{}, fmt.Errorf("local IPFS node unavailable: %w", err)
+	identities := make(map[string]string)
+	for _, identifier := range cids {
+		backend := storage.BackendForCID(identifier)
+		if _, checked := identities[backend]; !checked {
+			probe, _ := storage.WithBackend(localCtx, backend)
+			identity, _ := backendStorage.Identity(probe)
+			identities[backend] = identity.ID
+		}
 	}
-	result := Availability{PeerID: identity.ID, Objects: make([]ObjectAvailability, len(cids))}
+	result := Availability{Objects: make([]ObjectAvailability, len(cids))}
+	if len(cids) != 0 {
+		result.PeerID = identities[storage.BackendForCID(cids[0])]
+	}
 	var group sync.WaitGroup
 	for i, cid := range cids {
 		group.Go(func() {
 			row := ObjectAvailability{CID: cid}
 			probe, stop := context.WithTimeout(ctx, serviceStatusProbeTimeout)
-			if pinned, err := storage.IsPinned(probe, cid); err == nil {
+			if pinned, err := backendStorage.IsPinned(probe, cid); err == nil {
 				row.Pinned = &pinned
 			}
-			if local, err := storage.HasLocalRoot(probe, cid); err == nil {
+			if local, err := backendStorage.HasLocalRoot(probe, cid); err == nil {
 				row.LocalRoot = &local
 			}
 			stop()
 			if lookup {
 				search, stop := context.WithTimeout(ctx, providerLookupTimeout)
-				peers, err := storage.FindProviders(search, cid, providerLookupLimit)
+				peers, err := backendStorage.FindProviders(search, cid, providerLookupLimit)
 				stop()
-				_, row.SelfProvider = peers[identity.ID]
+				_, row.SelfProvider = peers[identities[storage.BackendForCID(cid)]]
 				count := len(peers)
 				if row.SelfProvider {
 					count--
@@ -89,7 +97,7 @@ func InspectAvailability(ctx context.Context, storage AvailabilityStorage, cids 
 func (c *Controller) Inspect(ctx context.Context, cids []string, providers bool) (Availability, error) {
 	storage, ok := c.storage.(AvailabilityStorage)
 	if !ok {
-		return Availability{}, errors.New("IPFS availability checks are unavailable")
+		return Availability{}, errors.New("project storage availability checks are unavailable")
 	}
 	return InspectAvailability(ctx, storage, cids, providers)
 }

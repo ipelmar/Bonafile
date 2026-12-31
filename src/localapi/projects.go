@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/ipelmar/bonafile/src/project"
+	"github.com/ipelmar/bonafile/src/storage"
 )
 
 func registerProjects(mux *http.ServeMux, post registerPOST, service *project.Service, timeout time.Duration, seedProject SetProjectSeeding) {
@@ -58,15 +59,19 @@ func registerProjects(mux *http.ServeMux, post registerPOST, service *project.Se
 		return response{"label": label}, err
 	})
 	post("create_private_label", func(r *http.Request, in input) (response, error) {
-		name, err := service.PrivateLabel(r.Context(), in.Name, in.Repository)
+		name, err := service.PrivateLabel(storage.WithPrivateLabelBackend(r.Context(), in.CurrentName), in.Name, in.Repository)
 		return response{"name": name}, err
 	})
 	post("upload", func(r *http.Request, in input) (response, error) {
+		ctx, err := storage.WithBackend(r.Context(), in.StorageBackend)
+		if err != nil {
+			return nil, err
+		}
 		if in.Private {
-			name, cid, err := service.CreatePrivate(r.Context(), in.Name, in.Path, in.Password)
+			name, cid, err := service.CreatePrivate(ctx, in.Name, in.Path, in.Password)
 			return response{"name": name, "ipfsCID": cid}, err
 		}
-		cid, err := service.Create(r.Context(), in.Name, in.Path)
+		cid, err := service.Create(ctx, in.Name, in.Path)
 		return response{"ipfsCID": cid}, err
 	})
 	for route, enabled := range map[string]bool{"seed_project": true, "unseed_project": false} {

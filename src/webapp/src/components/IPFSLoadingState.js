@@ -20,11 +20,11 @@ export default function IPFSLoadingState({ error, onRetry }) {
         <span className='ipfs-peer-link' />
         <span className='ipfs-peer-node' />
       </div>
-      <strong>{error ? 'Project data unavailable' : waiting ? 'Waiting for IPFS peers' : 'Loading project'}</strong>
+      <strong>{error ? 'Project data unavailable' : waiting ? 'Waiting for storage peers' : 'Loading project'}</strong>
       <p>{error
-        ? 'Bonafile could not retrieve the project data. If the patches are not cached locally, no connected IPFS peer may be seeding them yet.'
+        ? 'Bonafile could not retrieve the project data. If the patches are not cached locally, no connected storage peer may be seeding them yet.'
         : waiting
-          ? 'Bonafile is requesting the project patches. If they are not cached here, an IPFS peer needs to provide them.'
+          ? 'Bonafile is requesting the project patches. If they are not cached here, an storage peer needs to provide them.'
           : 'Retrieving project patches from the network…'}</p>
       {error && <PixelButton primary onClick={onRetry}>Try again</PixelButton>}
     </div>

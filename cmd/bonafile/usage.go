@@ -52,6 +52,8 @@ func printUsage(out io.Writer) {
   version                  Print the CLI version`)
 	fmt.Fprintf(out, "\n%s\n", style.heading("GLOBAL OPTIONS"))
 	fmt.Fprintln(out, `  --ipfs-api URL           Kubo HTTP RPC base URL
+  --stortor-socket PATH    StorTor Unix API socket
+  --storage BACKEND       New project storage (ipfs or stortor)
   --chain-rpc URL          Ethereum JSON-RPC URL for reads and transactions
   --from ADDRESS           Wallet address for contract transactions
   --keystore DIR           Encrypted local wallet directory

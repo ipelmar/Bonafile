@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/ipelmar/bonafile/src/patch"
+	"github.com/ipelmar/bonafile/src/storage"
 )
 
 type Storage interface {
@@ -75,6 +76,9 @@ func (s *Service) Create(ctx context.Context, name, workspace string) (string, e
 	if !replaceLocator {
 		if d, err := readDetails(state); err == nil {
 			if d.Path == workspace && len(d.Changes) == 1 {
+				if storage.HasBackendSelection(ctx) && storage.BackendForCID(d.Changes[0]) != storage.SelectedBackend(ctx) {
+					return "", errors.New("this checkout already uses a different storage backend")
+				}
 				return d.Changes[0], nil
 			}
 			return "", errors.New("project is already registered locally")

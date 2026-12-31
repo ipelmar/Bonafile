@@ -11,6 +11,7 @@ import (
 
 	"github.com/ipelmar/bonafile/src/chain"
 	"github.com/ipelmar/bonafile/src/project"
+	"github.com/ipelmar/bonafile/src/storage"
 )
 
 func runBranch(ctx context.Context, service *project.Service, args []string, rpcEndpoint, from string, signer *chain.TransactionSigner, client *http.Client, stdout io.Writer) error {
@@ -43,7 +44,7 @@ func runBranch(ctx context.Context, service *project.Service, args []string, rpc
 			}
 			branchLabel := strings.TrimSpace(args[1])
 			if project.IsPrivate(currentName) {
-				branchLabel, err = service.PrivateLabel(ctx, branchLabel, false)
+				branchLabel, err = service.PrivateLabel(storage.WithPrivateLabelBackend(ctx, currentName), branchLabel, false)
 				if err != nil {
 					return err
 				}
@@ -71,7 +72,7 @@ func runBranch(ctx context.Context, service *project.Service, args []string, rpc
 			}
 			forkName := strings.TrimSpace(args[1])
 			if project.IsPrivate(currentName) {
-				forkName, err = service.PrivateLabel(ctx, forkName, true)
+				forkName, err = service.PrivateLabel(storage.WithPrivateLabelBackend(ctx, currentName), forkName, true)
 				if err != nil {
 					return err
 				}

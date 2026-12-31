@@ -12,10 +12,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ipelmar/bonafile/src/ipfs"
 	"github.com/ipelmar/bonafile/src/localapi"
 	"github.com/ipelmar/bonafile/src/project"
 	"github.com/ipelmar/bonafile/src/services"
+	"github.com/ipelmar/bonafile/src/storage"
 )
 
 func splitOrigins(value string) []string {
@@ -31,7 +31,7 @@ func splitOrigins(value string) []string {
 	return origins
 }
 
-func serve(ctx context.Context, endpoint, address, dataDir, webDir string, allowedOrigins []string, timeout time.Duration, storage *ipfs.Kubo, log io.Writer) error {
+func serve(ctx context.Context, endpoint, stortorSocket, address, dataDir, webDir string, allowedOrigins []string, timeout time.Duration, store *storage.Router, log io.Writer) error {
 	host, _, err := net.SplitHostPort(address)
 	if err != nil {
 		return err
@@ -39,13 +39,13 @@ func serve(ctx context.Context, endpoint, address, dataDir, webDir string, allow
 	if ip := net.ParseIP(host); (ip == nil || !ip.IsLoopback()) && host != "localhost" {
 		return errors.New("the local client must listen on a loopback address")
 	}
-	service, err := project.New(dataDir, storage)
+	service, err := project.New(dataDir, store)
 	if err != nil {
 		return err
 	}
 	seeding, err := services.New(services.Options{
-		Endpoint: endpoint, ListenAddress: address, Projects: dataDir, Timeout: timeout,
-	}, storage, service)
+		Endpoint: endpoint, StorTorSocket: stortorSocket, ListenAddress: address, Projects: dataDir, Timeout: timeout,
+	}, store, service)
 	if err != nil {
 		return err
 	}
@@ -55,7 +55,12 @@ func serve(ctx context.Context, endpoint, address, dataDir, webDir string, allow
 	}
 	localNodeInfo := func(ctx context.Context) (localapi.LocalNodeInfo, error) {
 		info := localapi.LocalNodeInfo{SeededProjects: []string{}}
-		if identity, err := storage.Identity(ctx); err == nil {
+		identity, identityErr := store.Identity(ctx)
+		if identityErr != nil {
+			stortorContext, _ := storage.WithBackend(ctx, storage.StorTor)
+			identity, identityErr = store.Identity(stortorContext)
+		}
+		if identityErr == nil {
 			info.NodeID = identity.ID
 			info.IPFSOnline = true
 			selected, _ := seeding.SelectedProjects()
@@ -66,7 +71,7 @@ func serve(ctx context.Context, endpoint, address, dataDir, webDir string, allow
 				}
 				allPinned := true
 				for _, cid := range cids {
-					pinned, err := storage.IsPinned(ctx, cid)
+					pinned, err := store.IsPinned(ctx, cid)
 					if err != nil || !pinned {
 						allPinned = false
 						break

@@ -37,7 +37,7 @@ function AvailabilityPage({ changes, onClose, page, lastPage, onPage }) {
   const unknownCount = objects.filter(object => object.localRoot == null || object.pinned == null).length;
 
   return (
-    <PixelDialog portal title='IPFS availability' className='commit-form-dialog availability-dialog'
+    <PixelDialog portal title='Storage availability' className='commit-form-dialog availability-dialog'
       backdropClassName='change-backdrop' onClose={onClose}>
       {result.availability && (
         <div className='availability-summary'>
@@ -45,7 +45,7 @@ function AvailabilityPage({ changes, onClose, page, lastPage, onPage }) {
           <span>{pinCount} pinned · {missingCount} missing roots{unknownCount > 0 && ` · ${unknownCount} unknown`} on this page</span>
         </div>
       )}
-      {checking && <p role='status'>{lookup.providers ? 'Looking for IPFS providers…' : 'Checking local IPFS storage…'}</p>}
+      {checking && <p role='status'>{lookup.providers ? 'Looking for storage providers…' : 'Checking local storage…'}</p>}
       {!checking && result.error && <p role='alert' className='worktree-unstaged'>{result.error}</p>}
       {objects.length > 0 && (
         <ul className='availability-objects'>
@@ -95,7 +95,7 @@ export default function ProjectAvailability({ cids }) {
   return (
     <PixelPanel order={5} className='project-availability'>
       <header className='project-version-heading'>
-        <span className='project-card-kicker'><PixelIcon name='folder' size={18} /> IPFS availability</span>
+        <span className='project-card-kicker'><PixelIcon name='folder' size={18} /> Storage availability</span>
         <small>{cids.length} objects</small>
       </header>
       <PixelButton aria-haspopup='dialog' onClick={() => { setPage(0); setOpen(true); }}>Check availability</PixelButton>
