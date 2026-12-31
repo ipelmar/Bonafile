@@ -45,6 +45,7 @@ func (l *cidList) UnmarshalJSON(input []byte) error {
 }
 
 type input struct {
+	StorageBackend   string             `json:"storage_backend"`
 	InspectConflicts bool               `json:"inspect_conflicts"`
 	Edits            map[string]string  `json:"edits"`
 	Providers        bool               `json:"providers"`

@@ -76,7 +76,7 @@ export default function RepositoryBranches({ contract, projectName }) {
     setError('');
     try {
       const label = isPrivateProject(projectName)
-        ? (await localAPI('create_private_label', { name, repository: fork })).name
+        ? (await localAPI('create_private_label', { name, repository: fork, current_name: projectName })).name
         : name;
       const transaction = fork
         ? await contract.forkProject(projectName, label)

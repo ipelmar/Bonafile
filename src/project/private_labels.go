@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/ipelmar/bonafile/src/patch"
+	"github.com/ipelmar/bonafile/src/storage"
 )
 
 func (s *Service) CreatePrivate(ctx context.Context, label, workspace, password string) (name, cid string, err error) {
@@ -35,6 +36,9 @@ func (s *Service) CreatePrivate(ctx context.Context, label, workspace, password 
 		state, err := readDetails(dir)
 		if err != nil {
 			return "", "", err
+		}
+		if len(state.Changes) == 1 && storage.HasBackendSelection(ctx) && storage.BackendForCID(state.Changes[0]) != storage.SelectedBackend(ctx) {
+			return "", "", errors.New("this checkout already uses a different storage backend")
 		}
 		if len(state.Changes) != 1 {
 			return "", "", errors.New("this private project already has history")

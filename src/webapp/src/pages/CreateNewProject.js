@@ -57,6 +57,7 @@ const CreateNewProject = () => {
     const [isPrivate, setPrivate] = useState(false);
     const [password, setPassword] = useState('');
     const [localOnly, setLocalOnly] = useState(false);
+    const [storageBackend, setStorageBackend] = useState('ipfs');
     const prepared = useRef(null);
 
 
@@ -76,13 +77,13 @@ const CreateNewProject = () => {
         setLoad(true);
         try {
             if (localOnly) {
-                await localAPI('upload', { path, name });
+                await localAPI('upload', { path, name, storage_backend: storageBackend });
                 navigate('/local/' + encodeURIComponent(name));
                 return;
             }
             await checkTransactionAccount();
             if (!prepared.current || !isPrivate) {
-                prepared.current = await localAPI('upload', isPrivate ? { path, name, private: true, password } : { path, name });
+                prepared.current = await localAPI('upload', { path, name, storage_backend: storageBackend, ...(isPrivate && { private: true, password }) });
             }
             const { ipfsCID, name: storedName } = prepared.current;
             const projectID = storedName || name;
@@ -180,6 +181,16 @@ const CreateNewProject = () => {
                                 setPrivate(value);
                                 if (!value) setPassword('');
                             }} />}
+                            <label>
+                                <span>Project storage</span>
+                                <select className='newProjectInput' value={storageBackend} onChange={event => {
+                                    setStorageBackend(event.target.value);
+                                    prepared.current = null;
+                                }}>
+                                    <option value='ipfs'>IPFS (Kubo)</option>
+                                    <option value='stortor'>StorTor (Bettor and Relaytor)</option>
+                                </select>
+                            </label>
                             {isPrivate && (
                                 <motion.div className='create-password-field'
                                     initial={reducedMotion ? false : { opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }}>
@@ -196,7 +207,7 @@ const CreateNewProject = () => {
                             <div className='create-project-summary'>
                                 <PixelIcon name={isPrivate ? 'lock' : 'project'} size={19} />
                                 <strong>{name}</strong>
-                                <small>{localOnly ? 'Local only' : isPrivate ? 'Private' : 'Public'}</small>
+                                <small>{localOnly ? 'Local only' : isPrivate ? 'Private' : 'Public'} · {storageBackend === 'ipfs' ? 'IPFS' : 'StorTor'}</small>
                             </div>
                             <label htmlFor='create-project-folder'><span>Local folder path</span></label>
                             <div className='create-path-row'>

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/ipelmar/bonafile/src/project"
+	"github.com/ipelmar/bonafile/src/storage"
 )
 
 func (c *Controller) Toggle(ctx context.Context, name string, enable bool) (string, error) {
@@ -65,12 +66,15 @@ func (c *Controller) setService(ctx context.Context, enable bool) (string, error
 		if err != nil {
 			return "", err
 		}
-		if err := c.ensureIPFS(ctx); err != nil {
-			return "", err
-		}
 		selections, err := loadSelections(c.selections)
 		if err != nil {
 			return "", err
+		}
+		if err := c.ensureIPFS(ctx); err != nil {
+			stortorContext, _ := storage.WithBackend(ctx, storage.StorTor)
+			if selections.WebApp || c.storage.Ready(stortorContext) != nil {
+				return "", err
+			}
 		}
 		cid, err := c.site.CurrentCID()
 		if err != nil {
@@ -172,7 +176,7 @@ func (c *Controller) setWebApp(ctx context.Context, enable bool) (string, error)
 	if cid != "" {
 		other := selectedProjectCIDs(c.projects, selections, "")
 		if !containsCID(other, cid) {
-			if err := c.unpinIfPinned(ctx, cid); err != nil {
+			if _, err := c.site.Support(ctx, false); err != nil {
 				return "", err
 			}
 		}
@@ -189,6 +193,7 @@ func (c *Controller) setWebApp(ctx context.Context, enable bool) (string, error)
 func (c *Controller) startClient(ctx context.Context, executable, webDirectory, cid string) (int, error) {
 	arguments := []string{
 		"--ipfs-api", c.options.Endpoint,
+		"--stortor-socket", c.options.StorTorSocket,
 		"--listen", c.options.ListenAddress,
 		"--projects", c.options.Projects,
 		"--timeout", c.options.Timeout.String(),
@@ -249,7 +254,7 @@ func (c *Controller) setProjectSeeding(ctx context.Context, name string, enable 
 		if len(cids) == 0 {
 			return "", fmt.Errorf("project %q has no published history to seed", name)
 		}
-		if err := c.ensureIPFS(ctx); err != nil {
+		if err := c.ensureProjectStorage(ctx, cids); err != nil {
 			return "", err
 		}
 		for _, cid := range cids {
@@ -272,7 +277,7 @@ func (c *Controller) setProjectSeeding(ctx context.Context, name string, enable 
 	}
 	currentCIDs, _ := c.projects.SeedCIDs(name)
 	cids := uniqueCIDs(selections.Projects[name], currentCIDs)
-	if err := c.ensureIPFS(ctx); err != nil {
+	if err := c.ensureProjectStorage(ctx, cids); err != nil {
 		return "", err
 	}
 	other := selectedProjectCIDs(c.projects, selections, name)
@@ -298,7 +303,7 @@ func (c *Controller) setProjectSeeding(ctx context.Context, name string, enable 
 	if err := c.stopIPFSIfUnused(ctx); err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("Project %q unpinned here; cached copies and other IPFS peers may still serve it.", name), nil
+	return fmt.Sprintf("Project %q unpinned here; cached copies and other peers may still serve it.", name), nil
 }
 
 func (c *Controller) unpinIfPinned(ctx context.Context, cid string) error {
@@ -316,4 +321,15 @@ func containsCID(cids []string, target string) bool {
 		}
 	}
 	return false
+}
+
+func (c *Controller) ensureProjectStorage(ctx context.Context, cids []string) error {
+	if len(cids) == 0 || storage.BackendForCID(cids[0]) == storage.IPFS {
+		return c.ensureIPFS(ctx)
+	}
+	stortorContext, _ := storage.WithBackend(ctx, storage.StorTor)
+	if err := c.storage.Ready(stortorContext); err != nil {
+		return fmt.Errorf("StorTor unavailable; start it with stortor start: %w", err)
+	}
+	return nil
 }

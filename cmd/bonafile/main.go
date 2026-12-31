@@ -17,6 +17,7 @@ import (
 	"github.com/ipelmar/bonafile/src/ipfs"
 	"github.com/ipelmar/bonafile/src/project"
 	"github.com/ipelmar/bonafile/src/services"
+	"github.com/ipelmar/bonafile/src/storage"
 )
 
 const version = "0.2.0"
@@ -55,6 +56,12 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	flags := flag.NewFlagSet("bonafile", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	flags.StringVar(&endpoint, "ipfs-api", endpoint, "Kubo HTTP RPC base URL")
+	stortorSocket := os.Getenv("BONAFILE_STORTOR_SOCKET")
+	if stortorSocket == "" {
+		stortorSocket = storage.DefaultSocket()
+	}
+	flags.StringVar(&stortorSocket, "stortor-socket", stortorSocket, "StorTor Unix API socket")
+	backend := flags.String("storage", "", "backend for new projects (ipfs or stortor)")
 	flags.StringVar(&chainEndpoint, "chain-rpc", chainEndpoint, "Ethereum JSON-RPC URL for project lookup")
 	flags.StringVar(&chainAccount, "from", chainAccount, "wallet address for contract transactions")
 	flags.StringVar(&keystoreDirectory, "keystore", keystoreDirectory, "encrypted local wallet directory")
@@ -91,7 +98,16 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	httpClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse
 	}}
-	store, err := ipfs.NewKubo(endpoint, httpClient)
+	kubo, err := ipfs.NewKubo(endpoint, httpClient)
+	if err != nil {
+		return err
+	}
+	stortorClient, err := storage.New(stortorSocket)
+	if err != nil {
+		return err
+	}
+	store := storage.NewRouter(stortorClient, kubo)
+	ctx, err = storage.WithBackend(ctx, *backend)
 	if err != nil {
 		return err
 	}
@@ -101,12 +117,12 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	}
 	if command == "run-client" {
 		if len(commandArgs) == 0 {
-			return serve(ctx, endpoint, *listen, *state, *web, splitOrigins(*webOrigins), *timeout, store, stderr)
+			return serve(ctx, endpoint, stortorSocket, *listen, *state, *web, splitOrigins(*webOrigins), *timeout, store, stderr)
 		}
 		return errors.New("invalid run-client arguments")
 	}
 	if command == "ipfs" {
-		return runIPFS(ctx, commandArgs, *timeout, store, stdout, stderr)
+		return runIPFS(ctx, commandArgs, *timeout, kubo, stdout, stderr)
 	}
 	if command == "services" {
 		registry, err := project.New(*state, store)
@@ -114,7 +130,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 			return err
 		}
 		controller, err := services.New(services.Options{
-			Endpoint: endpoint, ListenAddress: *listen, Projects: *state,
+			Endpoint: endpoint, StorTorSocket: stortorSocket, ListenAddress: *listen, Projects: *state,
 			WebDirectory: *web, WebOrigins: splitOrigins(*webOrigins),
 			ChainManifest: os.Getenv("BONAFILE_CONTRACT_DEPLOYMENT"), ChainEndpoint: chainEndpoint, Timeout: *timeout,
 		}, store, registry)
@@ -157,7 +173,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return runSnapshot(ctx, service, commandArgs, chainEndpoint, httpClient, stdout, stderr)
 	case "create":
 		seed := func(name string) error {
-			controller, err := services.New(services.Options{Endpoint: endpoint, Projects: *state, Timeout: *timeout, ListenAddress: *listen}, store, service)
+			controller, err := services.New(services.Options{Endpoint: endpoint, StorTorSocket: stortorSocket, Projects: *state, Timeout: *timeout, ListenAddress: *listen}, store, service)
 			if err != nil {
 				return err
 			}

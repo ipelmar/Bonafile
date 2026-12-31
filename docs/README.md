@@ -405,3 +405,29 @@ Set `lease` to the value printed by the previous attempt. `--manual` reads the f
 ## License
 
 Bonafile is licensed under MIT; see [`LICENSE`](../LICENSE).
+
+
+## Optional StorTor project storage
+
+Project creation offers **IPFS (Kubo)** and **StorTor (Bettor and Relaytor)**.
+IPFS is the default. For a StorTor project, start a Bettor node and use a StorTor
+daemon build with the directory API, then run `stortor start` and choose **StorTor**
+on the creation screen. You can also use the CLI:
+
+```bash
+bonafile --storage stortor create my-project ./project-folder
+bonafile --storage stortor init local-project ./project-folder
+```
+
+Bonafile uses the local StorTor socket at
+`~/.local/share/stortor/control/stortor.sock` by default. If your daemon uses
+another path, set `STORTOR_PATH` to its repository or set
+`BONAFILE_STORTOR_SOCKET` to its socket path. `--stortor-socket PATH` overrides
+the default for CLI commands and the app launched from Services.
+
+Bonafile-created IPFS project roots use CIDv0. StorTor project roots use CIDv1.
+The published base CID tells Bonafile which network to use for that history.
+Later patches, forks, and branches keep the parent's backend. Existing IPFS
+projects keep working through Kubo. Bonafile's web app seeding and Ethereum RPC
+configuration remain independent of project storage. IPFS content transfers
+follow normal IPFS networking, including its peer visibility.

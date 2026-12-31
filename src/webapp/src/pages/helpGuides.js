@@ -12,7 +12,7 @@ export const guides = [
   },
   {
     id: 'availability', icon: 'next', title: 'Availability',
-    intro: 'Open IPFS availability on a project page, or press d on a row in Services.',
+    intro: 'Open Storage availability on a project page, or press d on a row in Services.',
     points: [
       ['Pinned here', 'A pin keeps the data on this node. Unpinned roots can still be cached.'],
       ['Root missing', 'The root block is missing on this node. A peer may still have it.'],
