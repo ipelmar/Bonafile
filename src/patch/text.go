@@ -3,7 +3,6 @@ package patch
 import (
 	"fmt"
 	"path"
-	"regexp"
 	"strconv"
 	"strings"
 )
@@ -124,8 +123,6 @@ func lastLineStart(text string) int {
 	return strings.LastIndexByte(text[:end], '\n') + 1
 }
 
-var hunk = regexp.MustCompile(`^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@`)
-
 func applyDelta(before, delta string) (string, error) {
 	patchLine := 1
 	for strings.HasPrefix(delta, "--- ") || strings.HasPrefix(delta, "+++ ") {
@@ -140,26 +137,24 @@ func applyDelta(before, delta string) (string, error) {
 	originalLine := 0
 	for delta != "" {
 		headerLine, remaining := takeLine(delta)
-		header := hunk.FindStringSubmatch(headerLine)
-		if header == nil {
+		oldStart, removed, newStart, added, ok := parseHunkHeader(headerLine)
+		if !ok {
 			return "", fmt.Errorf("invalid patch hunk at line %d", patchLine)
 		}
-		start, removed, added := hunkNumber(header[1], 0), hunkNumber(header[2], 1), hunkNumber(header[4], 1)
+		start := oldStart
 		if removed != 0 {
 			start--
 		}
-		if start < originalLine || removed < 0 || added < 0 {
+		if start < originalLine || oldStart < 0 || newStart < 0 || removed < 0 || added < 0 {
 			return "", fmt.Errorf("invalid patch range at line %d", patchLine)
 		}
-		unchanged := before
-		for originalLine < start && before != "" {
-			_, before = takeLine(before)
-			originalLine++
-		}
-		if originalLine < start {
+		prefixLength, complete := skipLines(before, start-originalLine)
+		if !complete {
 			return "", fmt.Errorf("invalid patch range at line %d", patchLine)
 		}
-		result.WriteString(unchanged[:len(unchanged)-len(before)])
+		result.WriteString(before[:prefixLength])
+		before = before[prefixLength:]
+		originalLine = start
 		delta = remaining
 		patchLine++
 		for delta != "" && !strings.HasPrefix(delta, "@@") {
@@ -201,13 +196,77 @@ func applyDelta(before, delta string) (string, error) {
 	return result.String(), nil
 }
 
-func hunkNumber(raw string, fallback int) int {
-	if raw == "" {
-		return fallback
+func parseHunkHeader(header string) (oldStart, removed, newStart, added int, ok bool) {
+	if !strings.HasPrefix(header, "@@ -") {
+		return 0, 0, 0, 0, false
 	}
-	number, err := strconv.Atoi(raw)
-	if err != nil {
-		return -1
+	index := 4
+	var valid bool
+	oldStart, index, valid = parseHunkNumber(header, index)
+	if !valid {
+		return 0, 0, 0, 0, false
 	}
-	return number
+	removed = 1
+	if index < len(header) && header[index] == ',' {
+		removed, index, valid = parseHunkNumber(header, index+1)
+		if !valid {
+			return 0, 0, 0, 0, false
+		}
+	}
+	if index >= len(header) || header[index] != ' ' || !strings.HasPrefix(header[index:], " +") {
+		return 0, 0, 0, 0, false
+	}
+	newStart, index, valid = parseHunkNumber(header, index+2)
+	if !valid {
+		return 0, 0, 0, 0, false
+	}
+	added = 1
+	if index < len(header) && header[index] == ',' {
+		added, index, valid = parseHunkNumber(header, index+1)
+		if !valid {
+			return 0, 0, 0, 0, false
+		}
+	}
+	return oldStart, removed, newStart, added, strings.HasPrefix(header[index:], " @@")
+}
+
+func parseHunkNumber(header string, index int) (int, int, bool) {
+	start := index
+	for index < len(header) && header[index] >= '0' && header[index] <= '9' {
+		index++
+	}
+	if start == index {
+		return 0, index, false
+	}
+	number, err := strconv.Atoi(header[start:index])
+	return number, index, err == nil
+}
+
+func skipLines(text string, lines int) (int, bool) {
+	if lines <= 0 {
+		return 0, true
+	}
+	const blockSize = 64 << 10
+	offset := 0
+	for offset < len(text) {
+		end := min(offset+blockSize, len(text))
+		newlines := strings.Count(text[offset:end], "\n")
+		if lines > newlines {
+			lines -= newlines
+			offset = end
+			continue
+		}
+		for range lines {
+			index := strings.IndexByte(text[offset:], '\n')
+			if index < 0 {
+				return 0, false
+			}
+			offset += index + 1
+		}
+		return offset, true
+	}
+	if lines == 1 && offset > 0 && text[offset-1] != '\n' {
+		return offset, true
+	}
+	return 0, false
 }
