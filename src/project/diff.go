@@ -196,17 +196,36 @@ func FormatDiff(out io.Writer, diff FileDiff) error {
 	if _, err := fmt.Fprintf(out, "--- %s\n+++ %s\n", oldPath, newPath); err != nil {
 		return err
 	}
+	leading, trailing := sharedDiffContext(oldLines, newLines)
+	if leading == len(oldLines) && leading == len(newLines) {
+		return nil
+	}
+	skippedBefore, skippedAfter := max(0, leading-3), max(0, trailing-3)
+	oldLines = oldLines[skippedBefore : len(oldLines)-skippedAfter]
+	newLines = newLines[skippedBefore : len(newLines)-skippedAfter]
 	if len(oldLines) > 2000 || len(newLines) > 2000 || len(newLines) > 0 && len(oldLines) > 2_000_000/len(newLines) {
-		if _, err := fmt.Fprintf(out, "@@ -%s +%s @@\n", lineRange(0, len(oldLines)), lineRange(0, len(newLines))); err != nil {
+		if _, err := fmt.Fprintf(out, "@@ -%s +%s @@\n", lineRange(skippedBefore, len(oldLines)), lineRange(skippedBefore, len(newLines))); err != nil {
 			return err
 		}
-		for _, line := range oldLines {
+		leading -= skippedBefore
+		trailing -= skippedAfter
+		for _, line := range oldLines[:leading] {
+			if _, err := writeDiffLine(out, ' ', line); err != nil {
+				return err
+			}
+		}
+		for _, line := range oldLines[leading : len(oldLines)-trailing] {
 			if _, err := writeDiffLine(out, '-', line); err != nil {
 				return err
 			}
 		}
-		for _, line := range newLines {
+		for _, line := range newLines[leading : len(newLines)-trailing] {
 			if _, err := writeDiffLine(out, '+', line); err != nil {
+				return err
+			}
+		}
+		for _, line := range oldLines[len(oldLines)-trailing:] {
+			if _, err := writeDiffLine(out, ' ', line); err != nil {
 				return err
 			}
 		}
@@ -262,7 +281,7 @@ func FormatDiff(out io.Writer, diff FileDiff) error {
 			hunks = append(hunks, span{start, end})
 		}
 	}
-	oldBefore, newBefore := 0, 0
+	oldBefore, newBefore := skippedBefore, skippedBefore
 	rowCursor := 0
 	for _, hunk := range hunks {
 		oldCount, newCount := 0, 0
@@ -295,6 +314,17 @@ func FormatDiff(out io.Writer, diff FileDiff) error {
 		rowCursor = hunk.end
 	}
 	return nil
+}
+
+func sharedDiffContext(before, after []string) (leading, trailing int) {
+	common := min(len(before), len(after))
+	for leading < common && before[leading] == after[leading] {
+		leading++
+	}
+	for trailing < common-leading && before[len(before)-1-trailing] == after[len(after)-1-trailing] {
+		trailing++
+	}
+	return leading, trailing
 }
 
 func lineRange(before, count int) string {
