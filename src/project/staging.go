@@ -104,7 +104,7 @@ func (s *Service) Stage(ctx context.Context, name string, paths []string, all, u
 			return err
 		}
 		defer root.Close()
-		source, err = patch.Scan(ctx, root)
+		source, err = scanStageSource(ctx, root, index, paths, all)
 		if err != nil {
 			return err
 		}
@@ -112,6 +112,9 @@ func (s *Service) Stage(ctx context.Context, name string, paths []string, all, u
 	next, err := selectPaths(index, source, paths, all)
 	if err != nil {
 		return err
+	}
+	if patch.Equal(index, next) {
+		return nil
 	}
 	old := d.Index
 	d.Index = ""

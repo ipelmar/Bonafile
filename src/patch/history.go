@@ -40,11 +40,13 @@ type manifest struct {
 
 type payload struct {
 	cid, name string
+	previous  *payload
+	count     int
 }
 
 type File struct {
-	Hash  string
-	parts []payload
+	Hash   string
+	latest *payload
 }
 
 type Tree struct {
@@ -60,11 +62,16 @@ type History struct {
 	store     Store
 	manifests map[string]manifest
 	links     map[string]map[string]string
+	shared    *ManifestCache
 }
 
 // A History reuses manifests and directory listings within one operation.
 func NewHistory(store Store) *History {
-	return &History{store: store, manifests: map[string]manifest{}, links: map[string]map[string]string{}}
+	return NewHistoryWithCache(store, nil)
+}
+
+func NewHistoryWithCache(store Store, cache *ManifestCache) *History {
+	return &History{store: store, manifests: map[string]manifest{}, links: map[string]map[string]string{}, shared: cache}
 }
 
 func Read(ctx context.Context, store Store, cid, name string, limit int) ([]byte, error) {
@@ -88,31 +95,59 @@ func (b *limitedBuffer) Write(data []byte) (int, error) {
 }
 
 func (h *History) Load(ctx context.Context, cids []string) (Tree, error) {
-	return h.Replay(ctx, Empty(), cids)
+	tree := Empty()
+	if err := h.replay(ctx, tree, cids); err != nil {
+		return Tree{}, err
+	}
+	return tree, nil
 }
 
 func (h *History) Replay(ctx context.Context, base Tree, cids []string) (Tree, error) {
 	tree := Tree{Folders: maps.Clone(base.Folders), Files: maps.Clone(base.Files)}
-	for _, cid := range cids {
-		m, ok := h.manifests[cid]
-		if !ok {
-			raw, err := Read(ctx, h.store, cid, "patch_json.json", maxPatchManifestBytes)
-			if err != nil {
-				return Tree{}, fmt.Errorf("load patch %s: %w", cid, err)
-			}
-			if err := json.Unmarshal(raw, &m); err != nil {
-				return Tree{}, fmt.Errorf("decode patch %s: %w", cid, err)
-			}
-			if m.Files == nil || m.Folders == nil {
-				return Tree{}, fmt.Errorf("patch %s is missing its manifest fields", cid)
-			}
-			h.manifests[cid] = m
-		}
-		if err := tree.apply(cid, m); err != nil {
-			return Tree{}, fmt.Errorf("interpret patch %s: %w", cid, err)
-		}
+	if err := h.replay(ctx, tree, cids); err != nil {
+		return Tree{}, err
 	}
 	return tree, nil
+}
+
+func (h *History) replay(ctx context.Context, tree Tree, cids []string) error {
+	for _, cid := range cids {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		m, err := h.readManifest(ctx, cid)
+		if err != nil {
+			return err
+		}
+		if err := tree.apply(cid, m); err != nil {
+			return fmt.Errorf("interpret patch %s: %w", cid, err)
+		}
+	}
+	return nil
+}
+
+func (h *History) readManifest(ctx context.Context, cid string) (manifest, error) {
+	if m, ok := h.manifests[cid]; ok {
+		return m, nil
+	}
+	if m, ok := h.shared.get(cid); ok {
+		h.manifests[cid] = m
+		return m, nil
+	}
+	raw, err := Read(ctx, h.store, cid, "patch_json.json", maxPatchManifestBytes)
+	if err != nil {
+		return manifest{}, fmt.Errorf("load patch %s: %w", cid, err)
+	}
+	var m manifest
+	if err := json.Unmarshal(raw, &m); err != nil {
+		return manifest{}, fmt.Errorf("decode patch %s: %w", cid, err)
+	}
+	if m.Files == nil || m.Folders == nil {
+		return manifest{}, fmt.Errorf("patch %s is missing its manifest fields", cid)
+	}
+	h.manifests[cid] = m
+	h.shared.put(cid, m, len(raw))
+	return m, nil
 }
 
 // Relative accepts both Unix and Windows separators from legacy manifests.
@@ -188,16 +223,18 @@ func (t Tree) applyFile(cid, folder string, c fileChange) error {
 		if c.ContentHash != "" {
 			hash = c.ContentHash
 		}
-		part := payload{cid: cid, name: payloadName(*c.Hash, *c.NewName)}
-		next := File{Hash: hash, parts: []payload{part}}
+		part := &payload{cid: cid, name: payloadName(*c.Hash, *c.NewName), count: 1}
 		if c.Sign == "?" && IsText(name) {
 			old, ok := t.Files[name]
 			if !ok {
 				return fmt.Errorf("text change has no base file: %q", name)
 			}
-			next.parts = append(slices.Clone(old.parts), part)
+			part.previous = old.latest
+			if old.latest != nil {
+				part.count += old.latest.count
+			}
 		}
-		t.Files[name] = next
+		t.Files[name] = File{Hash: hash, latest: part}
 	case "/":
 	default:
 		return fmt.Errorf("unknown file change %q", c.Sign)
@@ -214,26 +251,55 @@ func payloadName(hash, name string) string {
 }
 
 func (h *History) Text(ctx context.Context, file File) (string, error) {
-	content := ""
-	for i, part := range file.parts {
-		data, err := Read(ctx, h.store, part.cid, "changes/"+part.name, maxPatchPayloadBytes)
+	if file.latest == nil {
+		return "", nil
+	}
+	var inline [1]*payload
+	parts := inline[:]
+	if file.latest.count > len(parts) {
+		parts = make([]*payload, file.latest.count)
+	}
+	for part := file.latest; part != nil; part = part.previous {
+		parts[part.count-1] = part
+	}
+	initial, err := h.readPayload(ctx, parts[0])
+	if err != nil {
+		return "", err
+	}
+	content := string(initial)
+	if len(parts) > 1 {
+		content = normalizeText(content)
+	}
+	for _, part := range parts[1:] {
+		content, err = h.applyTextPayload(ctx, part, content)
 		if err != nil {
 			return "", err
-		}
-		if i == 0 {
-			content = string(data)
-		} else {
-			content, err = applyDelta(normalizeText(content), normalizeText(string(data)))
-			if err != nil {
-				return "", fmt.Errorf("apply text patch %s: %w", part.cid, err)
-			}
 		}
 	}
 	return content, nil
 }
 
+func (h *History) readPayload(ctx context.Context, part *payload) ([]byte, error) {
+	return Read(ctx, h.store, part.cid, "changes/"+part.name, maxPatchPayloadBytes)
+}
+
+func (h *History) applyTextPayload(ctx context.Context, part *payload, before string) (string, error) {
+	data, err := h.readPayload(ctx, part)
+	if err != nil {
+		return "", err
+	}
+	content, err := applyDelta(before, normalizeText(string(data)))
+	if err != nil {
+		return "", fmt.Errorf("apply text patch %s: %w", part.cid, err)
+	}
+	return content, nil
+}
+
 func (h *History) BinaryCID(ctx context.Context, file File) (string, error) {
-	part := file.parts[len(file.parts)-1]
+	part := file.latest
+	if part == nil {
+		return "", errors.New("file has no patch payload")
+	}
 	links, ok := h.links[part.cid]
 	if !ok {
 		var err error
@@ -258,8 +324,24 @@ func (h *History) Write(ctx context.Context, name string, file File, out io.Writ
 		_, err = io.WriteString(out, text)
 		return err
 	}
-	part := file.parts[len(file.parts)-1]
+	part := file.latest
+	if part == nil {
+		return errors.New("file has no patch payload")
+	}
 	return h.store.CatPath(ctx, part.cid, "changes/"+part.name, out)
+}
+
+// HistoryEntries counts the directories and payload references retained by a tree.
+func (t Tree) HistoryEntries() int {
+	count := len(t.Folders)
+	for _, file := range t.Files {
+		if file.latest != nil {
+			count += file.latest.count
+		} else {
+			count++
+		}
+	}
+	return count
 }
 
 func (t Tree) Paths() []string {

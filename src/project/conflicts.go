@@ -84,7 +84,7 @@ func (s *Service) Conflicts(ctx context.Context, name string, changes []string) 
 }
 
 func (s *Service) trees(ctx context.Context, d details, cids []string) (*patch.History, patch.Tree, patch.Tree, patch.Tree, error) {
-	h := patch.NewHistory(s.store)
+	h := s.newHistory(ctx, s.store)
 	base, err := h.Load(ctx, d.Changes)
 	if err != nil {
 		return nil, patch.Tree{}, patch.Tree{}, patch.Tree{}, err

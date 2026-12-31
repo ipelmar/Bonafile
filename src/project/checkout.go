@@ -218,7 +218,7 @@ func (s *Service) Download(ctx context.Context, name, parent string, changes []s
 			return 0, err
 		}
 	}
-	h := patch.NewHistory(s.store)
+	h := s.newHistory(ctx, s.store)
 	remote, err := h.Load(ctx, changes)
 	if err != nil {
 		return 0, err

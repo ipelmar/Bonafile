@@ -52,7 +52,7 @@ func (s localPatchStore) CatPath(ctx context.Context, cid, name string, dest io.
 }
 
 func (s *Service) stagedTrees(ctx context.Context, dir string, d details) (*patch.History, patch.Tree, patch.Tree, error) {
-	history := patch.NewHistory(localPatchStore{Store: s.store, dir: dir})
+	history := s.newHistory(ctx, localPatchStore{Store: s.store, dir: dir})
 	refs := append([]string{}, d.Changes...)
 	for _, commit := range d.Commits {
 		refs = append(refs, "local:"+commit.ID)
@@ -63,6 +63,41 @@ func (s *Service) stagedTrees(ctx context.Context, dir string, d details) (*patc
 	}
 	index, err := history.Replay(ctx, head, []string{"local:" + d.Index})
 	return history, head, index, err
+}
+
+// A named regular file can be staged without hashing the rest of the
+// checkout. Type changes still need the complete source tree.
+func scanStageSource(ctx context.Context, root *os.Root, index patch.Tree, paths []string, all bool) (patch.Tree, error) {
+	if all {
+		return patch.Scan(ctx, root)
+	}
+	selected := make([]string, 0, len(paths))
+	for _, name := range paths {
+		if name == "." {
+			return patch.Tree{}, fmt.Errorf("use --all to select the whole checkout")
+		}
+		relative, err := patch.Relative(name)
+		if err != nil {
+			return patch.Tree{}, err
+		}
+		if err := protectPath(relative); err != nil {
+			return patch.Tree{}, err
+		}
+		if _, wasDirectory := index.Folders[relative]; wasDirectory {
+			return patch.Scan(ctx, root)
+		}
+		for parent := path.Dir(relative); parent != "."; parent = path.Dir(parent) {
+			if hasFile(index, parent) {
+				return patch.Scan(ctx, root)
+			}
+		}
+		selected = append(selected, relative)
+	}
+	tree, exact, err := patch.ScanRegularFiles(ctx, root, selected)
+	if err != nil || exact {
+		return tree, err
+	}
+	return patch.Scan(ctx, root)
 }
 
 // selectPaths copies entire selected entries from source to target. A file

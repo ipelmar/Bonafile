@@ -29,29 +29,28 @@ func (h *History) Blame(ctx context.Context, name string, cids []string) ([]Blam
 	}
 	tree := Empty()
 	var previous []string
+	var previousContent string
 	var owners []string
 	for _, cid := range cids {
 		before, beforeExists := tree.Files[name]
-		next, err := h.Replay(ctx, tree, []string{cid})
-		if err != nil {
+		if err := h.replay(ctx, tree, []string{cid}); err != nil {
 			return nil, err
 		}
-		after, afterExists := next.Files[name]
+		after, afterExists := tree.Files[name]
 		if beforeExists && afterExists && before.Hash == after.Hash {
-			tree = next
 			continue
 		}
-		var oldLines []string
-		if beforeExists {
-			content, err := readBlameText(ctx, h, name, before)
-			if err != nil {
-				return nil, fmt.Errorf("read %s before %s: %w", name, cid, err)
-			}
-			oldLines = splitLines(content)
-		}
+		var content string
 		var nextLines []string
 		if afterExists {
-			content, err := readBlameText(ctx, h, name, after)
+			if beforeExists && IsText(name) && after.latest != nil && after.latest.previous == before.latest {
+				content, err = h.applyTextPayload(ctx, after.latest, previousContent)
+				if err == nil {
+					err = validateBlameText(content)
+				}
+			} else {
+				content, err = readBlameText(ctx, h, name, after)
+			}
 			if err != nil {
 				return nil, fmt.Errorf("read %s at %s: %w", name, cid, err)
 			}
@@ -66,12 +65,12 @@ func (h *History) Blame(ctx context.Context, name string, cids []string) ([]Blam
 				owners[i] = cid
 			}
 		default:
-			owners, err = reattribute(oldLines, owners, nextLines, cid)
+			owners, err = reattribute(previous, owners, nextLines, cid)
 			if err != nil {
 				return nil, fmt.Errorf("attribute %s at %s: %w", name, cid, err)
 			}
 		}
-		tree, previous = next, nextLines
+		previousContent, previous = content, nextLines
 	}
 	lines := make([]BlameLine, len(previous))
 	for i, line := range previous {
@@ -85,11 +84,18 @@ func readBlameText(ctx context.Context, h *History, name string, file File) (str
 	if err := h.Write(ctx, name, file, &content); err != nil {
 		return "", err
 	}
-	data := content.Bytes()
-	if bytes.IndexByte(data, 0) >= 0 || !utf8.Valid(data) {
-		return "", fmt.Errorf("file content is not valid UTF-8 text")
+	text := content.String()
+	if err := validateBlameText(text); err != nil {
+		return "", err
 	}
-	return normalizeText(content.String()), nil
+	return normalizeText(text), nil
+}
+
+func validateBlameText(text string) error {
+	if strings.IndexByte(text, 0) >= 0 || !utf8.ValidString(text) {
+		return fmt.Errorf("file content is not valid UTF-8 text")
+	}
+	return nil
 }
 
 func reattribute(old, owners, next []string, cid string) ([]string, error) {

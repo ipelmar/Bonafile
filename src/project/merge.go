@@ -41,7 +41,7 @@ func (s *Service) ResolveMerge(ctx context.Context, target, source, checkpoint [
 		baseHistory = checkpoint
 	}
 
-	history := patch.NewHistory(s.store)
+	history := s.newHistory(ctx, s.store)
 	base, err := history.Load(ctx, baseHistory)
 	if err != nil {
 		return "", err

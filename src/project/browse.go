@@ -23,7 +23,7 @@ type Files struct {
 }
 
 func (s *Service) Files(ctx context.Context, changes []string) (Files, error) {
-	t, err := patch.NewHistory(s.store).Load(ctx, changes)
+	t, err := s.loadBrowseTree(ctx, s.newHistory(ctx, s.store), changes)
 	if err != nil {
 		return Files{}, err
 	}
@@ -38,8 +38,8 @@ func (s *Service) File(ctx context.Context, name string, changes []string) (stri
 	if err != nil {
 		return "", false, err
 	}
-	h := patch.NewHistory(s.store)
-	t, err := h.Load(ctx, changes)
+	h := s.newHistory(ctx, s.store)
+	t, err := s.loadBrowseTree(ctx, h, changes)
 	if err != nil {
 		return "", false, err
 	}
@@ -74,8 +74,8 @@ func (s *Service) FileBytes(ctx context.Context, name string, changes []string) 
 	if err != nil {
 		return nil, err
 	}
-	h := patch.NewHistory(s.store)
-	t, err := h.Load(ctx, changes)
+	h := s.newHistory(ctx, s.store)
+	t, err := s.loadBrowseTree(ctx, h, changes)
 	if err != nil {
 		return nil, err
 	}

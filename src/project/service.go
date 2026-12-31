@@ -20,9 +20,11 @@ type Storage interface {
 }
 
 type Service struct {
-	store privateStore
-	dir   string
-	locks [64]sync.Mutex
+	store       privateStore
+	dir         string
+	locks       [64]sync.Mutex
+	manifests   patch.ManifestCache
+	browseCache browseTreeCache
 }
 
 const (
@@ -109,7 +111,7 @@ func (s *Service) Create(ctx context.Context, name, workspace string) (string, e
 	if err := os.Mkdir(patchDir, 0700); err != nil {
 		return "", err
 	}
-	if err := patch.NewHistory(s.store).Create(ctx, patchDir, root, patch.Empty(), local); err != nil {
+	if err := s.newHistory(ctx, s.store).Create(ctx, patchDir, root, patch.Empty(), local); err != nil {
 		return "", err
 	}
 	cid, err := s.publishPatch(ctx, patchDir, name, nil)

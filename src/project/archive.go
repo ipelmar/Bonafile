@@ -14,7 +14,7 @@ import (
 // Archive exports a project snapshot as a ZIP without creating a local
 // checkout. File contents are streamed from the patch history into the ZIP.
 func (s *Service) Archive(ctx context.Context, changes []string) ([]byte, error) {
-	history := patch.NewHistory(s.store)
+	history := s.newHistory(ctx, s.store)
 	tree, err := history.Load(ctx, changes)
 	if err != nil {
 		return nil, err

@@ -14,7 +14,7 @@ func (s *Service) HistoryDiff(ctx context.Context, changes []string, index int) 
 	if index < 0 || index >= len(changes) {
 		return nil, fmt.Errorf("commit index %d is outside the accepted history", index)
 	}
-	h := patch.NewHistory(s.store)
+	h := s.newHistory(ctx, s.store)
 	before, err := h.Load(ctx, changes[:index])
 	if err != nil {
 		return nil, err
@@ -52,7 +52,7 @@ func (s *Service) HistoryDiff(ctx context.Context, changes []string, index int) 
 
 // HistoryBlame attributes the current accepted version of a text file to patches.
 func (s *Service) HistoryBlame(ctx context.Context, changes []string, name string) ([]patch.BlameLine, error) {
-	return patch.NewHistory(s.store).Blame(ctx, name, changes)
+	return s.newHistory(ctx, s.store).Blame(ctx, name, changes)
 }
 
 // HistoryCommitIndex finds a patch in the current accepted history.
