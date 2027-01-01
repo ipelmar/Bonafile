@@ -1,6 +1,6 @@
 import { EntranceBox } from '../components/PixelUI';
-import React from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useEffect } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import PixelIcon from '../components/PixelIcon';
 
 import { guides } from './helpGuides';
@@ -8,11 +8,15 @@ import { guides } from './helpGuides';
 function openTopic(id) {
   const topic = document.getElementById(id);
   topic?.focus({ preventScroll: true });
-  topic?.scrollIntoView({ block: 'start' });
+  topic?.scrollIntoView?.({ block: 'start' });
 }
 
 export default function HelpPage() {
   const navigate = useNavigate();
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (hash) openTopic(hash.slice(1));
+  }, [hash]);
   return (
     <div className='background help-background'>
       <main className='help-shell'>

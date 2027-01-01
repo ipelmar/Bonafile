@@ -43,6 +43,7 @@ function AppRoutes() {
     }
   }
   if (location.pathname === '/settings') return <Suspense fallback={<p role='status'>Loading settings…</p>}><SettingsPage /></Suspense>;
+  if (location.pathname === '/help') return <Suspense fallback={<p role='status'>Loading help…</p>}><HelpPage /></Suspense>;
   if (checkingWallet || checkingContract) {
     return <div className="background center wallet-check" role="status" aria-label="Checking wallet"><div id="loader" /></div>;
   }
@@ -78,7 +79,6 @@ function AppRoutes() {
             <Route path="/createNewProject" element={<CreateNewProject />}/>
             <Route path="/local" element={<LocalCheckout />} />
             <Route path="/local/:projectName" element={<PrivateProjectGate><LocalCheckout /></PrivateProjectGate>} />
-            <Route path="/help" element={<HelpPage />}/>
             <Route path="/project/:projectName" element={<PrivateProjectGate><ProjectPage /></PrivateProjectGate>}/>
             <Route path="/:accountAddress" element={<AccountPage />}/>
             <Route path="/project/:projectName/changeProposal/:proposalCID" element={<PrivateProjectGate><ProjectPage /></PrivateProjectGate>}/>
