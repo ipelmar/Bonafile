@@ -61,7 +61,7 @@ func (s *Service) WorkStatus(ctx context.Context, name string) (WorkStatus, erro
 	if err != nil {
 		return WorkStatus{}, err
 	}
-	work, err := s.workingTree(ctx, d.Path)
+	work, err := s.workingTree(ctx, d.Path, head, index)
 	if err != nil {
 		return WorkStatus{}, err
 	}
@@ -104,7 +104,7 @@ func (s *Service) Stage(ctx context.Context, name string, paths []string, all, u
 			return err
 		}
 		defer root.Close()
-		source, err = patch.Scan(ctx, root)
+		source, err = patch.Scan(ctx, root, head, index)
 		if err != nil {
 			return err
 		}

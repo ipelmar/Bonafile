@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io/fs"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -93,7 +94,15 @@ func (s *Service) trees(ctx context.Context, d details, cids []string) (*patch.H
 	if err != nil {
 		return nil, patch.Tree{}, patch.Tree{}, patch.Tree{}, err
 	}
-	local, err := s.workingTree(ctx, d.Path)
+	state, err := s.checkoutState(filepath.Join(s.dir, d.Name))
+	if err != nil {
+		return nil, patch.Tree{}, patch.Tree{}, patch.Tree{}, err
+	}
+	_, head, index, err := s.stagedTrees(ctx, state, d)
+	if err != nil {
+		return nil, patch.Tree{}, patch.Tree{}, patch.Tree{}, err
+	}
+	local, err := s.workingTree(ctx, d.Path, base, head, index)
 	return h, base, next, local, err
 }
 

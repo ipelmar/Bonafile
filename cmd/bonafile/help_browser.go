@@ -17,7 +17,7 @@ var helpEntries = []helpEntry{
 	{"Workspace", "snapshot", "Browse or export accepted project files.", "bonafile snapshot [--commit CID | --proposal CID] <project> <history|list|readme|show PATH|diff|blame PATH|zip>", "bonafile snapshot notes readme"},
 	{"Workspace", "services", "Manage the local app and project seeding.", "bonafile services", "bonafile services"},
 	{"Workspace", "create", "Create and publish a project.", "bonafile create [--private] <name> [folder]", "bonafile create notes ./notes"},
-	{"Workspace", "clone", "Download a project into this directory.", "bonafile clone <project-name>", "bonafile clone notes"},
+	{"Workspace", "clone", "Download a project here; seeding stays off unless you pass --seed.", "bonafile clone <project-name>", "bonafile clone notes"},
 	{"Workspace", "init", "Track an existing folder as a project.", "bonafile init <project> <folder>", "bonafile init notes ./notes"},
 	{"Workspace", "status", "Show changes in the current checkout.", "bonafile status", "bonafile status"},
 	{"Workspace", "stage", "Stage selected paths or everything.", "bonafile stage [paths…] [--all]", "bonafile stage src/main.go"},

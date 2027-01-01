@@ -1,0 +1,10 @@
+.local-clone-form { display: grid; gap: 0.7rem; margin-top: 0.8rem; }
+.local-clone-form label { display: grid; gap: 0.4rem; color: var(--brown-bright-text); font-size: 0.8rem; }
+.local-clone-form input { box-sizing: border-box; width: 100%; min-width: 0; padding: 0.6rem; border: 1px solid #796b58; border-radius: var(--radius-card); background: #191e1b; color: var(--color-text-bright); font: inherit; }
+.clone-seeding-choice { display: flex; align-items: center; gap: 0.6rem; padding: 0.65rem; border: 1px solid #796b5866; border-radius: var(--radius-card); background: #191e1b; color: var(--color-text-bright); font: inherit; font-size: 0.8rem; text-align: left; cursor: pointer; }
+.clone-seeding-choice small { margin-left: auto; color: var(--brown-bright-text); }
+.clone-seeding-marker { width: 0.5rem; height: 0.5rem; border: 1px solid #796b58; flex-shrink: 0; }
+.clone-seeding-choice[aria-pressed='true'] { border-color: var(--ui-accent); }
+.clone-seeding-choice[aria-pressed='true'] .clone-seeding-marker { background: var(--ui-accent); border-color: var(--ui-accent); }
+.clone-seeding-choice:disabled { opacity: 0.6; cursor: wait; }
+.local-clone-form input:focus-visible, .clone-seeding-choice:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 2px; }

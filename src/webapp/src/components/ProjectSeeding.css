@@ -1,0 +1,9 @@
+.project-seeding { margin-top: 0.8rem; padding-top: 0.8rem; border-top: 1px solid #796b5855; }
+.project-seeding-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.7rem; }
+.project-seeding-state { display: flex; align-items: center; gap: 0.6rem; }
+.project-seeding-state strong { display: block; font-size: 0.86rem; font-weight: 400; }
+.project-seeding-state small { display: block; margin-top: 0.25rem; color: var(--brown-bright-text); font-size: 0.72rem; }
+.seeding-indicator { width: 0.5rem; height: 0.5rem; background: #817b6b; flex-shrink: 0; }
+.seeding-indicator.is-active { background: #a4bf99; box-shadow: 0 0 8px #a4bf9925; }
+.project-seeding-error { color: #e3a99a; font-size: 0.8rem; overflow-wrap: anywhere; }
+.seeding-stop-icon { width: 0.55rem; height: 0.55rem; background: currentColor; flex-shrink: 0; }

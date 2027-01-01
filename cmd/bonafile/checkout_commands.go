@@ -186,9 +186,23 @@ func runCheckout(ctx context.Context, service *project.Service, args []string, r
 	return err
 }
 
-func runClone(ctx context.Context, service *project.Service, args []string, rpcEndpoint string, client *http.Client, stdout io.Writer) error {
-	if len(args) != 1 {
-		return errors.New("usage: bonafile clone <project-name>")
+func runClone(ctx context.Context, service *project.Service, args []string, rpcEndpoint string, client *http.Client, stdout io.Writer, seed func(string) error) error {
+	flags := flag.NewFlagSet("clone", flag.ContinueOnError)
+	flags.SetOutput(stdout)
+	seedClone := flags.Bool("seed", false, "seed the checkout after cloning (off by default)")
+	if err := flags.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return nil
+		}
+		return err
+	}
+	if flags.NArg() != 1 {
+		return errors.New("usage: bonafile clone [--seed] <project-name>")
+	}
+	name := flags.Arg(0)
+	ctx, err := unlockCheckout(ctx, service, name)
+	if err != nil {
+		return err
 	}
 	manifest := os.Getenv("BONAFILE_CONTRACT_DEPLOYMENT")
 	if manifest == "" {
@@ -197,7 +211,6 @@ func runClone(ctx context.Context, service *project.Service, args []string, rpcE
 	if manifest == "" {
 		return errors.New("contract deployment not configured; set BONAFILE_CONTRACT_DEPLOYMENT to a deployment manifest")
 	}
-	name := args[0]
 	changes, err := chain.AcceptedChanges(ctx, manifest, rpcEndpoint, name, client)
 	if err != nil {
 		return err
@@ -223,6 +236,16 @@ func runClone(ctx context.Context, service *project.Service, args []string, rpcE
 	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintln(stdout, style.muted("To seed the checkout, open `bonafile services` from this directory and select the project. Press r to refresh an open menu."))
+	if *seedClone {
+		if seed == nil {
+			return fmt.Errorf("checkout saved at %s; seeding is unavailable", destination)
+		}
+		if err := seed(name); err != nil {
+			return fmt.Errorf("checkout saved at %s; seeding failed (retry in bonafile services): %w", destination, err)
+		}
+		_, err = fmt.Fprintln(stdout, style.success("Seeding enabled."))
+		return err
+	}
+	_, err = fmt.Fprintln(stdout, style.muted("Cloning does not enable seeding. To seed the checkout, open `bonafile services` from this directory and select the project. Press r to refresh an open menu."))
 	return err
 }

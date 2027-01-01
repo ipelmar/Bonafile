@@ -9,7 +9,7 @@ Bonafile is an open-source, Git-like collaboration tool that keeps shared projec
 
 ## Features
 
-- **Git-like local work:** create or clone a project, inspect staged and unstaged changes, stage selected files, commit locally, view history, diff changes, blame lines, and switch branches while updating your working files.
+- **Git-like local work:** create or clone a project, use `.gitignore` rules to keep generated and private files out, inspect staged and unstaged changes, stage selected files, commit locally, view history, diff changes, blame lines, and switch branches while updating your working files.
 - **Shared project history:** publish commits for community review, propose branch merges and rebases, and let project token holders vote. Voting power is read from token balances; voting does not spend tokens. A proposal is accepted automatically when it reaches the contract's approval threshold.
 - **Branches and forks:** create feature branches, fork projects, check out accepted branches, and update a local checkout from accepted on-chain history.
 - **Password-protected projects:** encrypt project data before publishing it to IPFS and share access with collaborators using a project password.

@@ -14,6 +14,7 @@ Bonafile is in development. It provides core source-control and review workflows
 
 - Create an on-chain project and initialize a local checkout, or initialize a local-only checkout with `init`.
 - Clone a project's accepted branch into a directory named for the project.
+- Apply nested Git-style `.gitignore` rules to untracked paths. Tracked files remain visible even if a later rule matches them. Ignored directories are skipped during scans.
 - Inspect staged and unstaged paths and line diffs; stage and unstage individual paths or all changes.
 - Create local commits with titles and descriptions. Amend the latest unpublished commit to combine additional staged changes.
 - View local commit history, line blame, and accepted commit diffs.
@@ -44,7 +45,7 @@ Bonafile is in development. It provides core source-control and review workflows
 | --- | --- | --- |
 | Create and share | New project, choose public or private | `create [--private] NAME [FOLDER]` |
 | Work locally without publishing | New project → Local checkout only. Reopen from Home → Local checkouts. | `init NAME FOLDER`, `projects --local` |
-| Clone to disk | Local version → enter the existing parent folder → Clone checkout | Run `clone NAME` in the parent directory |
+| Clone to disk | Local version → enter a parent folder, optionally turn on **Seed after cloning**, then Clone checkout. Seeding is off by default. | Run `clone NAME` in the parent directory; pass `--seed` to opt in. |
 | Browse a revision | Project tree, file preview, History → commit CID | `snapshot [--commit CID] NAME list` or `show PATH` |
 | Read project documentation | Root README panel below the tree | `snapshot NAME readme` prints the Markdown source |
 | Download a snapshot | History → Download project ZIP in the revision being viewed | `snapshot NAME zip > project.zip` |
@@ -59,6 +60,8 @@ Bonafile is in development. It provides core source-control and review workflows
 | Contributors and distribution | Project team and development distribution panels | `contributors`, `distribution` |
 
 To vote from outside a checkout, use `bonafile vote --project NAME --approve CID` (or `--withdraw`). The reviews list shows the proposal type, proposer, voting weight and stale status. Pass the global `--from ADDRESS` to display your approval.
+
+At each directory, `.gitignore` rules apply to untracked files using Git-style patterns, including negations. A rule does not hide a file already in the current history or staging index. Clone snapshots only contain files tracked by the published history.
 
 The README panel recognizes root files named README.md, README.markdown, README or README.txt in that order, ignoring case. Relative file links open the file preview and relative images use the same revision. Private projects use the unlocked project key. If a newly installed UI feature is missing, check the [upgrade steps](#upgrade-an-existing-installation) and the web build served by your running client.
 
@@ -138,7 +141,8 @@ File commands use the Bonafile checkout found in the current directory (or a par
 ```sh
 bonafile create <name> [folder]     # local checkout and on-chain project
 bonafile init <name> <folder>       # local-only checkout
-bonafile clone <project-name>      # download into ./<project-name>
+bonafile clone <project-name>      # download into ./<project-name>, seeding stays off
+bonafile clone --seed <project-name>  # download and opt in to seeding
 bonafile status
 bonafile log
 bonafile projects
@@ -146,7 +150,7 @@ bonafile info [project-or-branch]
 bonafile contributors [project]
 ```
 
-`create` defaults the folder to the current directory. `init` only creates local state; it does not publish a project to a contract. `clone` downloads the accepted branch into a new subdirectory of the current working directory.
+`create` defaults the folder to the current directory. `init` only creates local state; it does not publish a project to a contract. `clone` downloads the accepted branch into a new subdirectory of the current working directory. Seeding is off by default; use `--seed` to opt in after the download completes.
 
 ### Stage, commit, compare, and restore
 

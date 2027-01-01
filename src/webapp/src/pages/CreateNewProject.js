@@ -9,38 +9,11 @@ import PixelIcon from '../components/PixelIcon';
 import HelpButton from '../components/HelpButton';
 import HomeSvg from '../assets/home.svg';
 import './CreateNewProject.css';
+import ProjectSetupOptions from '../components/ProjectSetupOptions';
 
 function isUnauthorized(error) {
     return [error, error?.error, error?.error?.error, error?.data?.originalError].some(
         cause => Number(cause?.code) === 4100 || /not been authorized/i.test(cause?.message || ''),
-    );
-}
-
-const visibilityOptions = [
-    { value: 'public', title: 'Public', hint: 'Anyone can view the files and history.', icon: 'project' },
-    { value: 'private', title: 'Private', hint: 'Files and history require a password.', icon: 'lock' },
-];
-
-function ProjectVisibility({ isPrivate, onChange }) {
-    return (
-        <fieldset className='create-visibility'>
-            <legend>Visibility</legend>
-            <div className='create-visibility-options'>
-                {visibilityOptions.map(({ value, title, hint, icon }) => (
-                    <label className='create-visibility-choice' key={value}>
-                        <input type='radio' name='visibility' value={value}
-                            checked={isPrivate === (value === 'private')}
-                            aria-label={title}
-                            onChange={() => onChange(value === 'private')} />
-                        <span className='create-visibility-card'>
-                            <PixelIcon name={icon} size={21} />
-                            <span><strong>{title}</strong><small>{hint}</small></span>
-                            <span className='create-visibility-marker' aria-hidden='true' />
-                        </span>
-                    </label>
-                ))}
-            </div>
-        </fieldset>
     );
 }
 
@@ -175,11 +148,12 @@ const CreateNewProject = () => {
                                 <input autoFocus value={name} onChange={event => setName(event.target.value)}
                                     className='newProjectInput' placeholder='Project name' maxLength={60} required />
                             </label>
-                            <label><input type="checkbox" checked={localOnly} onChange={event => {setLocalOnly(event.target.checked);setPrivate(false);setPassword('');prepared.current=null;}} />Local checkout only</label>
-                            {!localOnly && <ProjectVisibility isPrivate={isPrivate} onChange={value => {
-                                setPrivate(value);
-                                if (!value) setPassword('');
-                            }} />}
+                            <ProjectSetupOptions value={localOnly ? 'local' : isPrivate ? 'private' : 'public'} onChange={value => {
+                                setLocalOnly(value === 'local');
+                                setPrivate(value === 'private');
+                                if (value !== 'private') setPassword('');
+                                prepared.current = null;
+                            }} />
                             {isPrivate && (
                                 <motion.div className='create-password-field'
                                     initial={reducedMotion ? false : { opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }}>
@@ -208,7 +182,7 @@ const CreateNewProject = () => {
                                     Paste folder path
                                 </PixelButton>
                             </div>
-                            <small id='create-folder-hint'>Bonafile uses this folder to create the first snapshot.</small>
+                            <small id='create-folder-hint'>The first snapshot respects .gitignore rules.</small>
                         </>}
                         {error && (
                             <div className='create-project-feedback'>

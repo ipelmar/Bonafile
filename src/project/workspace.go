@@ -51,7 +51,7 @@ func (s *Service) resolveWorkspace(raw string) (string, error) {
 	return dir, s.checkWorkspace(dir)
 }
 
-func (s *Service) workingTree(ctx context.Context, workspace string) (patch.Tree, error) {
+func (s *Service) workingTree(ctx context.Context, workspace string, tracked ...patch.Tree) (patch.Tree, error) {
 	workspace, err := s.resolveWorkspace(workspace)
 	if err != nil {
 		return patch.Tree{}, err
@@ -61,5 +61,5 @@ func (s *Service) workingTree(ctx context.Context, workspace string) (patch.Tree
 		return patch.Tree{}, err
 	}
 	defer root.Close()
-	return patch.Scan(ctx, root)
+	return patch.Scan(ctx, root, tracked...)
 }

@@ -73,7 +73,7 @@ func (s *Service) replaceCheckout(ctx context.Context, dir string, d details, h 
 			return err
 		}
 	}
-	current, err := s.workingTree(ctx, workspace)
+	current, err := s.workingTree(ctx, workspace, local)
 	if err != nil {
 		return err
 	}

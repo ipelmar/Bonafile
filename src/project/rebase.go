@@ -103,11 +103,11 @@ func (s *Service) Rebase(ctx context.Context, name string, q RebaseRequest) (Reb
 	if d.Index != "" {
 		return result, errors.New("commit or unstage changes before rebasing")
 	}
-	h, head, _, err := s.stagedTrees(ctx, dir, d)
+	h, head, index, err := s.stagedTrees(ctx, dir, d)
 	if err != nil {
 		return result, err
 	}
-	work, err := s.workingTree(ctx, d.Path)
+	work, err := s.workingTree(ctx, d.Path, head, index)
 	if err != nil {
 		return result, err
 	}

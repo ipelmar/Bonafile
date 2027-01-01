@@ -46,3 +46,25 @@ func TestInspectAvailabilitySeparatesPinsAndProviderObservations(t *testing.T) {
 		t.Fatalf("routing lookup misreported: %+v", pinned)
 	}
 }
+
+type singleProviderFixture struct {
+	availabilityFixture
+}
+
+func (singleProviderFixture) FindProviders(context.Context, string, int) (map[string]struct{}, error) {
+	return map[string]struct{}{"local": {}}, nil
+}
+
+func TestInspectAvailabilityDoesNotCountLocalNodeAsRemote(t *testing.T) {
+	// Several commit objects served by one node are still one provider per
+	// object; neither the local pin nor another commit adds a remote peer.
+	result, err := InspectAvailability(t.Context(), singleProviderFixture{}, []string{"pinned", "cached"}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, object := range result.Objects {
+		if !object.SelfProvider || object.Providers == nil || *object.Providers != 0 || object.Partial {
+			t.Fatalf("single local provider misreported: %+v", object)
+		}
+	}
+}

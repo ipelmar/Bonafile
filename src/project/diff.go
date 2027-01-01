@@ -47,7 +47,7 @@ func (s *Service) Diff(ctx context.Context, name string, staged bool) ([]FileDif
 	if staged {
 		before, after = head, index
 	} else {
-		after, err = s.workingTree(ctx, d.Path)
+		after, err = s.workingTree(ctx, d.Path, head, index)
 		if err != nil {
 			return nil, err
 		}
@@ -124,11 +124,11 @@ func (s *Service) RestoreWithBackup(ctx context.Context, name string, paths []st
 	if err := requireWritable(d); err != nil {
 		return "", err
 	}
-	h, _, index, err := s.stagedTrees(ctx, dir, d)
+	h, head, index, err := s.stagedTrees(ctx, dir, d)
 	if err != nil {
 		return "", err
 	}
-	work, err := s.workingTree(ctx, d.Path)
+	work, err := s.workingTree(ctx, d.Path, head, index)
 	if err != nil {
 		return "", err
 	}

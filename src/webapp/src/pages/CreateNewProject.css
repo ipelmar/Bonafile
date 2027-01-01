@@ -60,3 +60,7 @@
   .create-visibility-options, .create-path-row { grid-template-columns: minmax(0, 1fr); }
   .create-path-row .pixel-button { justify-self: start; }
 }
+
+.create-project-types > .create-visibility-choice:last-child { grid-column: 1 / -1; }
+.create-project-types .create-visibility-card { align-items: center; }
+.create-project-types .create-visibility-marker { align-self: center; margin-top: 0; }
