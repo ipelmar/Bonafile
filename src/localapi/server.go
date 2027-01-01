@@ -116,6 +116,15 @@ func NewWithProjectSeeding(service *project.Service, web fs.FS, timeout time.Dur
 	})
 	registerProjects(mux, post, service, timeout, seedProject)
 	registerBrowse(mux, post, service)
+	post("local_settings", func(r *http.Request, in input) (response, error) {
+		if in.RecoverInterruptedUpdates != nil {
+			if err := service.SaveSettings(project.LocalSettings{RecoverInterruptedUpdates: *in.RecoverInterruptedUpdates}); err != nil {
+				return nil, err
+			}
+		}
+		settings, err := service.Settings()
+		return response{"settings": settings}, err
+	})
 	registerDrafts(post, service)
 	registerStaging(post, service)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {

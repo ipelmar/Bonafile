@@ -88,7 +88,7 @@ func (s *Service) MyChanges(ctx context.Context, name string, cids []string) ([]
 	if err != nil {
 		return nil, false, err
 	}
-	base, err := patch.NewHistory(s.store).Load(ctx, cids)
+	base, err := s.newHistory(ctx, s.store).Load(ctx, cids)
 	if err != nil {
 		return nil, false, err
 	}
@@ -133,7 +133,7 @@ func (s *Service) Save(ctx context.Context, name string, cids []string) (int, er
 		return 0, err
 	}
 	defer root.Close()
-	h := patch.NewHistory(s.store)
+	h := s.newHistory(ctx, s.store)
 	base, err := h.Load(ctx, cids)
 	if err != nil {
 		return 0, err
@@ -191,7 +191,7 @@ func (s *Service) Upload(ctx context.Context, name, change string, keepVisible b
 	if !slices.Contains(names, change) {
 		return "", fs.ErrNotExist
 	}
-	base, err := patch.NewHistory(s.store).Load(ctx, d.Changes)
+	base, err := s.newHistory(ctx, s.store).Load(ctx, d.Changes)
 	if err != nil {
 		return "", err
 	}

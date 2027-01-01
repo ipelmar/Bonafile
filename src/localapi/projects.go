@@ -82,6 +82,10 @@ func registerProjects(mux *http.ServeMux, post registerPOST, service *project.Se
 			return message("success", seedProject(r.Context(), in.Name, enabled))
 		})
 	}
+	post("fetch_missing_history", func(r *http.Request, in input) (response, error) {
+		results, err := service.FetchMissingHistory(r.Context(), in.Changes)
+		return response{"objects": results}, err
+	})
 	post("download_project", func(r *http.Request, in input) (response, error) {
 		return message(service.Download(r.Context(), in.FileName, in.Path, in.Changes))
 	})

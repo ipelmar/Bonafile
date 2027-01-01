@@ -85,12 +85,7 @@ func (s *Service) Conflicts(ctx context.Context, name string, changes []string) 
 }
 
 func (s *Service) trees(ctx context.Context, d details, cids []string) (*patch.History, patch.Tree, patch.Tree, patch.Tree, error) {
-	h := patch.NewHistory(s.store)
-	base, err := h.Load(ctx, d.Changes)
-	if err != nil {
-		return nil, patch.Tree{}, patch.Tree{}, patch.Tree{}, err
-	}
-	next, err := h.Load(ctx, cids)
+	h, base, next, err := s.historyTrees(ctx, d, cids)
 	if err != nil {
 		return nil, patch.Tree{}, patch.Tree{}, patch.Tree{}, err
 	}
@@ -106,6 +101,26 @@ func (s *Service) trees(ctx context.Context, d details, cids []string) (*patch.H
 	return h, base, next, local, err
 }
 
+func (s *Service) historyTrees(ctx context.Context, d details, cids []string) (*patch.History, patch.Tree, patch.Tree, error) {
+	h := s.newHistory(ctx, s.store)
+	base, err := h.Load(ctx, d.Changes)
+	if err != nil {
+		return nil, patch.Tree{}, patch.Tree{}, err
+	}
+	next := base
+	if hasPrefix(cids, d.Changes) {
+		if len(cids) > len(d.Changes) {
+			next, err = h.Replay(ctx, base, cids[len(d.Changes):])
+		}
+	} else {
+		next, err = h.Load(ctx, cids)
+	}
+	if err != nil {
+		return nil, patch.Tree{}, patch.Tree{}, err
+	}
+	return h, base, next, nil
+}
+
 func samePath(left, right patch.Tree, name string) bool {
 	_, ldir := left.Folders[name]
 	_, rdir := right.Folders[name]
@@ -115,9 +130,12 @@ func samePath(left, right patch.Tree, name string) bool {
 }
 
 func collisions(base, next, local patch.Tree) map[string]bool {
+	return collisionsForPaths(base, next, local, patch.Changed(base, next))
+}
+
+func collisionsForPaths(base, next, local patch.Tree, remotePaths []string) map[string]bool {
 	conflicts := map[string]bool{}
 	localPaths := patch.Changed(base, local)
-	remotePaths := patch.Changed(base, next)
 	localChanged := make(map[string]bool, len(localPaths))
 	for _, name := range localPaths {
 		localChanged[name] = true

@@ -23,7 +23,7 @@ func inspectService(ctx context.Context, controller *services.Controller, status
 	refresh(false)
 	for {
 		style := styleFor(output)
-		if _, err := fmt.Fprintf(output, "\033[H\033[2J%s\n\n%s\n\n", style.brand(status.Label+" · IPFS"), status.Details); err != nil {
+		if _, err := fmt.Fprintf(output, "\033[H\033[2J%s\n\n%s\n\n", style.brand(status.Label+" · Storage"), status.Details); err != nil {
 			return err
 		}
 		if note != "" {
@@ -41,9 +41,14 @@ func inspectService(ctx context.Context, controller *services.Controller, status
 			fmt.Fprintf(output, "\n%d objects · page %d/%d\n\n", len(cids), page+1, lastPage+1)
 			for _, object := range info.Objects {
 				fmt.Fprintf(output, "%s\n  %s · %s · %s\n", object.CID, pinLabel(object), localRootLabel(object), providersLabel(object))
+				if object.ConfirmedCopies != nil {
+					fmt.Fprintf(output, "  %d confirmed remote pins\n", *object.ConfirmedCopies)
+				} else if object.ConfirmationIncomplete {
+					fmt.Fprintln(output, "  remote confirmation incomplete")
+				}
 			}
-			fmt.Fprintln(output, "\nProvider counts come from IPFS routing records. Downloads can still fail.")
-			fmt.Fprintln(output, style.muted("←/→ pages   p find providers   r recheck local storage   q back"))
+			fmt.Fprintln(output, "\nProviders advertise content. StorTor also checks remote pins.")
+			fmt.Fprintln(output, style.muted("←/→ pages   p check remote copies   r recheck local storage   q back"))
 		} else {
 			fmt.Fprintln(output, style.muted("\nr recheck local storage   q back"))
 		}
@@ -68,7 +73,7 @@ func inspectService(ctx context.Context, controller *services.Controller, status
 			refresh(false)
 		case 'p', 'P':
 			if len(cids) > 0 {
-				fmt.Fprintln(output, "\nLooking for IPFS providers…")
+				fmt.Fprintln(output, "\nChecking provider records and remote pins…")
 				refresh(true)
 			}
 		}
@@ -86,6 +91,12 @@ func pinLabel(object services.ObjectAvailability) string {
 }
 
 func localRootLabel(object services.ObjectAvailability) string {
+	if object.LocalComplete != nil && *object.LocalComplete {
+		return "fully cached"
+	}
+	if object.LocalComplete != nil && object.LocalRoot != nil && *object.LocalRoot {
+		return "missing linked blocks"
+	}
 	if object.LocalRoot == nil {
 		return "local root unknown"
 	}

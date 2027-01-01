@@ -3,7 +3,6 @@ package patch
 import (
 	"fmt"
 	"path"
-	"regexp"
 	"strconv"
 	"strings"
 )
@@ -44,6 +43,9 @@ func IsLineText(name string) bool {
 }
 
 func normalizeText(text string) string {
+	if strings.IndexByte(text, '\r') < 0 {
+		return text
+	}
 	return strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n")
 }
 
@@ -58,98 +60,81 @@ func splitLines(text string) []string {
 	return result
 }
 
-// A single hunk also works with the original Python reader, which uses the
-// new line offset to locate a hunk in the old file.
-func makeDelta(before, after string) string {
-	old, next := splitLines(before), splitLines(after)
-	first := 0
-	for first < len(old) && first < len(next) && old[first] == next[first] {
-		first++
+func takeLine(text string) (line, rest string) {
+	if index := strings.IndexByte(text, '\n'); index >= 0 {
+		return text[:index+1], text[index+1:]
 	}
-	endOld, endNew := len(old), len(next)
-	for endOld > first && endNew > first && old[endOld-1] == next[endNew-1] {
-		endOld--
-		endNew--
-	}
-	if first == endOld && first == endNew {
-		return ""
-	}
-	rangeAt := func(end int) string {
-		count := end - first
-		if count == 0 {
-			return fmt.Sprintf("%d,0", first)
-		}
-		return fmt.Sprintf("%d,%d", first+1, count)
-	}
-	var delta strings.Builder
-	fmt.Fprintf(&delta, "@@ -%s +%s @@\n", rangeAt(endOld), rangeAt(endNew))
-	write := func(sign byte, values []string) {
-		for _, line := range values {
-			delta.WriteByte(sign)
-			delta.WriteString(line)
-			if !strings.HasSuffix(line, "\n") {
-				delta.WriteString("\n\\\n")
-			}
-		}
-	}
-	write('-', old[first:endOld])
-	write('+', next[first:endNew])
-	return delta.String()
+	return text, ""
 }
 
-var hunk = regexp.MustCompile(`^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@`)
+func lastLineStart(text string) int {
+	end := len(text)
+	if text[end-1] == '\n' {
+		end--
+	}
+	return strings.LastIndexByte(text[:end], '\n') + 1
+}
 
 func applyDelta(before, delta string) (string, error) {
-	old, edits := splitLines(before), splitLines(delta)
-	var result strings.Builder
-	cursor, i := 0, 0
-	for i < len(edits) && (strings.HasPrefix(edits[i], "--- ") || strings.HasPrefix(edits[i], "+++ ")) {
-		i++
+	patchLine := 1
+	for strings.HasPrefix(delta, "--- ") || strings.HasPrefix(delta, "+++ ") {
+		_, delta = takeLine(delta)
+		patchLine++
 	}
-	for i < len(edits) {
-		header := hunk.FindStringSubmatch(edits[i])
-		if header == nil {
-			return "", fmt.Errorf("invalid patch hunk at line %d", i+1)
+	if delta == "" {
+		return before, nil
+	}
+	var result strings.Builder
+	// Leave space for a small insertion without reallocating the entire file.
+	result.Grow(len(before) + min(len(delta), 32<<10))
+	originalLine := 0
+	for delta != "" {
+		headerLine, remaining := takeLine(delta)
+		oldStart, removed, newStart, added, ok := parseHunkHeader(headerLine)
+		if !ok {
+			return "", fmt.Errorf("invalid patch hunk at line %d", patchLine)
 		}
-		number := func(raw string, defaultValue int) int {
-			if raw == "" {
-				return defaultValue
-			}
-			n, err := strconv.Atoi(raw)
-			if err != nil {
-				return -1
-			}
-			return n
-		}
-		start, removed, added := number(header[1], 0), number(header[2], 1), number(header[4], 1)
+		start := oldStart
 		if removed != 0 {
 			start--
 		}
-		if start < cursor || start > len(old) || removed < 0 || removed > len(old)-start || added < 0 {
-			return "", fmt.Errorf("invalid patch range at line %d", i+1)
+		if start < originalLine || oldStart < 0 || newStart < 0 || removed < 0 || added < 0 {
+			return "", fmt.Errorf("invalid patch range at line %d", patchLine)
 		}
-		for _, line := range old[cursor:start] {
-			result.WriteString(line)
+		prefixLength, complete := skipLines(before, start-originalLine)
+		if !complete {
+			return "", fmt.Errorf("invalid patch range at line %d", patchLine)
 		}
-		cursor = start
-		i++
-		for i < len(edits) && !strings.HasPrefix(edits[i], "@@") {
-			edit := edits[i]
-			i++
-			if i < len(edits) && strings.HasPrefix(edits[i], "\\") {
+		result.WriteString(before[:prefixLength])
+		before = before[prefixLength:]
+		originalLine = start
+		delta = remaining
+		patchLine++
+		for delta != "" && !strings.HasPrefix(delta, "@@") {
+			var edit string
+			edit, delta = takeLine(delta)
+			editLine := patchLine
+			patchLine++
+			if strings.HasPrefix(delta, "\\") {
 				edit = strings.TrimSuffix(edit, "\n")
-				i++
+				_, delta = takeLine(delta)
+				patchLine++
+			}
+			if edit == "" {
+				return "", fmt.Errorf("invalid patch edit at line %d", editLine)
 			}
 			switch edit[0] {
 			case '-', ' ':
-				if removed == 0 || cursor >= len(old) || old[cursor] != edit[1:] {
-					return "", fmt.Errorf("patch does not match original at line %d", cursor+1)
+				original, rest := takeLine(before)
+				if removed == 0 || before == "" || original != edit[1:] {
+					return "", fmt.Errorf("patch does not match original at line %d", originalLine+1)
 				}
-				cursor++
+				before = rest
+				originalLine++
 				removed--
 			case '+':
 			default:
-				return "", fmt.Errorf("invalid patch edit at line %d", i)
+				return "", fmt.Errorf("invalid patch edit at line %d", editLine)
 			}
 			if edit[0] != '-' {
 				result.WriteString(edit[1:])
@@ -160,8 +145,176 @@ func applyDelta(before, delta string) (string, error) {
 			return "", fmt.Errorf("patch hunk has incorrect line counts")
 		}
 	}
-	for _, line := range old[cursor:] {
-		result.WriteString(line)
-	}
+	result.WriteString(before)
 	return result.String(), nil
+}
+
+func applyDeltaLines(lines []string, delta string) ([]string, error) {
+	patchLine := 1
+	for strings.HasPrefix(delta, "--- ") || strings.HasPrefix(delta, "+++ ") {
+		_, delta = takeLine(delta)
+		patchLine++
+	}
+	if delta == "" {
+		return lines, nil
+	}
+	originalLine := 0
+	lineShift := 0
+	for delta != "" {
+		headerLine, remaining := takeLine(delta)
+		oldStart, removed, newStart, added, ok := parseHunkHeader(headerLine)
+		if !ok {
+			return nil, fmt.Errorf("invalid patch hunk at line %d", patchLine)
+		}
+		start := oldStart
+		if removed != 0 {
+			start--
+		}
+		if start < originalLine || oldStart < 0 || newStart < 0 || removed < 0 || added < 0 {
+			return nil, fmt.Errorf("invalid patch range at line %d", patchLine)
+		}
+		currentStart := start + lineShift
+		if currentStart < 0 || currentStart > len(lines) {
+			return nil, fmt.Errorf("invalid patch range at line %d", patchLine)
+		}
+		delta = remaining
+		patchLine++
+		replacement := make([]string, 0, min(added, 64))
+		oldLines := 0
+		for delta != "" && !strings.HasPrefix(delta, "@@") {
+			var edit string
+			edit, delta = takeLine(delta)
+			editLine := patchLine
+			patchLine++
+			if strings.HasPrefix(delta, "\\") {
+				edit = strings.TrimSuffix(edit, "\n")
+				_, delta = takeLine(delta)
+				patchLine++
+			}
+			if edit == "" {
+				return nil, fmt.Errorf("invalid patch edit at line %d", editLine)
+			}
+			switch edit[0] {
+			case '-', ' ':
+				lineIndex := currentStart + oldLines
+				if removed == 0 || lineIndex >= len(lines) || lines[lineIndex] != edit[1:] {
+					return nil, fmt.Errorf("patch does not match original at line %d", start+oldLines+1)
+				}
+				oldLines++
+				removed--
+			case '+':
+			default:
+				return nil, fmt.Errorf("invalid patch edit at line %d", editLine)
+			}
+			if edit[0] != '-' {
+				replacement = append(replacement, edit[1:])
+				added--
+			}
+		}
+		if removed != 0 || added != 0 {
+			return nil, fmt.Errorf("patch hunk has incorrect line counts")
+		}
+		sourceEnd := currentStart + oldLines
+		if sourceEnd > len(lines) {
+			return nil, fmt.Errorf("invalid patch range at line %d", patchLine)
+		}
+		newLength := len(lines) - oldLines + len(replacement)
+		if len(replacement) > oldLines {
+			lines = append(lines, make([]string, len(replacement)-oldLines)...)
+		}
+		if len(replacement) != oldLines {
+			copy(lines[currentStart+len(replacement):], lines[sourceEnd:])
+			clear(lines[newLength:])
+		}
+		lines = lines[:newLength]
+		copy(lines[currentStart:], replacement)
+		lineShift += len(replacement) - oldLines
+		originalLine = start + oldLines
+	}
+	return lines, nil
+}
+
+func parseHunkHeader(header string) (oldStart, removed, newStart, added int, ok bool) {
+	if !strings.HasPrefix(header, "@@ -") {
+		return 0, 0, 0, 0, false
+	}
+	index := 4
+	var valid bool
+	oldStart, index, valid = parseHunkNumber(header, index)
+	if !valid {
+		return 0, 0, 0, 0, false
+	}
+	removed = 1
+	if index < len(header) && header[index] == ',' {
+		removed, index, valid = parseHunkNumber(header, index+1)
+		if !valid {
+			return 0, 0, 0, 0, false
+		}
+	}
+	if index >= len(header) || header[index] != ' ' || !strings.HasPrefix(header[index:], " +") {
+		return 0, 0, 0, 0, false
+	}
+	newStart, index, valid = parseHunkNumber(header, index+2)
+	if !valid {
+		return 0, 0, 0, 0, false
+	}
+	added = 1
+	if index < len(header) && header[index] == ',' {
+		added, index, valid = parseHunkNumber(header, index+1)
+		if !valid {
+			return 0, 0, 0, 0, false
+		}
+	}
+	return oldStart, removed, newStart, added, strings.HasPrefix(header[index:], " @@")
+}
+
+func parseHunkNumber(header string, index int) (int, int, bool) {
+	start := index
+	for index < len(header) && header[index] >= '0' && header[index] <= '9' {
+		index++
+	}
+	if start == index {
+		return 0, index, false
+	}
+	number, err := strconv.Atoi(header[start:index])
+	return number, index, err == nil
+}
+
+func skipLines(text string, lines int) (int, bool) {
+	if lines <= 0 {
+		return 0, true
+	}
+	const blockSize = 64 << 10
+	offset := 0
+	for offset < len(text) {
+		end := min(offset+blockSize, len(text))
+		newlines := strings.Count(text[offset:end], "\n")
+		if lines > newlines {
+			lines -= newlines
+			offset = end
+			continue
+		}
+		for end-offset > 512 {
+			mid := offset + (end-offset)/2
+			count := strings.Count(text[offset:mid], "\n")
+			if lines > count {
+				lines -= count
+				offset = mid
+			} else {
+				end = mid
+			}
+		}
+		for range lines {
+			index := strings.IndexByte(text[offset:], '\n')
+			if index < 0 {
+				return 0, false
+			}
+			offset += index + 1
+		}
+		return offset, true
+	}
+	if lines == 1 && offset > 0 && text[offset-1] != '\n' {
+		return offset, true
+	}
+	return 0, false
 }

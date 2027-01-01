@@ -15,6 +15,7 @@ type replacementOptions struct {
 	abortBackup  string
 	switchBranch bool
 	recoveryDir  string
+	historyBase  *patch.Tree
 }
 
 // Keep the workspace and all unchanged directories in place. In particular,
@@ -62,7 +63,16 @@ func (s *Service) replaceCheckout(ctx context.Context, dir string, d details, h 
 			files = append(files, name)
 		}
 	}
-	if err := materialize(ctx, next, h, target, folders, files); err != nil {
+	var source *checkoutSource
+	if options.historyBase != nil {
+		root, err := os.OpenRoot(workspace)
+		if err != nil {
+			return err
+		}
+		defer root.Close()
+		source = &checkoutSource{root, *options.historyBase, local}
+	}
+	if err := materializeUpdates(ctx, next, h, target, folders, files, source); err != nil {
 		return err
 	}
 	if err := writeDetails(stage, d); err != nil {

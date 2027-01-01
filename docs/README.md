@@ -435,3 +435,17 @@ Later patches, forks, and branches keep the parent's backend. Existing IPFS
 projects keep working through Kubo. Bonafile's web app seeding and Ethereum RPC
 configuration remain independent of project storage. IPFS content transfers
 follow normal IPFS networking, including its peer visibility.
+
+
+### Check and repair project history
+
+Open **Check availability** on a project page to see whether each object is
+fully cached, missing some linked blocks, or pinned on this node. Select
+**Check remote copies** to look up provider records. StorTor also asks providers
+to confirm complete pinned copies. IPFS shows provider advertisements.
+
+Select **Fetch missing history** to download incomplete objects in the accepted
+history through the project's storage backend. Completed objects are reused.
+The panel shows which objects failed so you can retry when a provider is
+reachable. Fetching fills the cache without applying patches, modifying working
+files, or adding pins. Use project seeding if you want to retain the objects.

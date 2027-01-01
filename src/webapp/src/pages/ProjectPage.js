@@ -1,13 +1,13 @@
 import { isPrivateProject, privateHeaders, privateLabel, repositoryID } from '../utils/privateProjects';
 import { localAPI } from '../utils/localAPI';
+import { loadProjectHistory } from '../utils/projectHistory';
 import { localAPIBase } from '../utils/apiBase';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useParams } from 'react-router-dom'
 import { useWallet } from '../utils/WalletContext';
 import { motion, useReducedMotion } from 'framer-motion';
 import HomeSvg from '../assets/home.svg';
 import { useNavigate } from 'react-router-dom';
-import CodeEditor from '../components/CodeEditor';
 import ProjectReadme, { rootReadme, revisionFileURL } from '../components/ProjectReadme';
 import ProjectFiles from '../components/ProjectFiles';
 import ProjectOverview from '../components/ProjectOverview';
@@ -24,6 +24,8 @@ import HelpButton from '../components/HelpButton';
 import IPFSLoadingState from '../components/IPFSLoadingState';
 import { formatAddress } from '../utils/formatAddress';
 import { DOWNLOAD_URL_REVOKE_DELAY_MS } from '../utils/constants';
+
+const CodeEditor = lazy(() => import('../components/CodeEditor'));
 
 
 function readmeDescription(markdown) {
@@ -75,24 +77,6 @@ const ProjectPage = () => {
       setModalOpen(false);
     };
 
-    const getChangeProcess = useCallback(async (changeCID, authorBranch = projectName, originalCID = changeCID) => {
-      const [changeMaker, isVoted, rawVotesToRemove, rawTotalTokens, metadata] = await Promise.all([
-        contract.getChangeMaker(authorBranch, originalCID),
-        contract.isVoted(account, changeCID, false, projectName),
-        contract.getChangeVotes(changeCID, false, projectName),
-        contract.getTotalTokens(projectName),
-        localAPI('get_patch_info', { patch: changeCID }).catch(() => ({ info: {} })),
-      ]);
-      let votesToRemove = rawVotesToRemove;
-      let totalTokens = rawTotalTokens;
-      votesToRemove = Number(votesToRemove);
-      totalTokens = Number(totalTokens);
-
-      const votesToRemovePercentage = parseFloat(100*(votesToRemove/totalTokens)).toString()
-      return { ...metadata.info, cid: changeCID, changeMaker, votesToRemove: votesToRemovePercentage, voted: isVoted }
-    }, [account, contract, projectName]);
-
-
     const getProjectDetails = useCallback(async () => {
       setLoading(true)
       setLoadError('')
@@ -125,12 +109,8 @@ const ProjectPage = () => {
         console.error('Could not load project contributors:', error);
       }
       setProjectTeam(previous => ({ ...previous, participants, maintainer }));
-      const acceptedObjects = await Promise.all(accepted.map(cid => getChangeProcess(cid)));
-      const visibleAcceptedObjects = commitCID
-        ? acceptedObjects.slice(0, visibleAccepted.length)
-        : acceptedObjects;
       let changes = visibleAccepted;
-      let objectsList = visibleAcceptedObjects;
+      let references = visibleAccepted.map(cid => [cid]);
       let rebasePreview = false;
       if (proposalCID) {
         const plan = typeof contract.getRebase === 'function'
@@ -142,22 +122,24 @@ const ProjectPage = () => {
           const common = plan.original.findIndex((cid, i) => changes[i] !== cid);
           const start = common < 0 ? plan.original.length : common;
           const baseLength = changes.length - (plan.original.length - start);
-          objectsList = await Promise.all(changes.map((cid, i) => {
-            if (i < start) return getChangeProcess(cid);
-            if (i < baseLength) return getChangeProcess(cid, source);
-            return getChangeProcess(cid, projectName, plan.original[start + i - baseLength]);
-          }));
+          references = changes.map((cid, i) => {
+            if (i < start) return [cid];
+            if (i < baseLength) return [cid, source];
+            return [cid, projectName, plan.original[start + i - baseLength]];
+          });
         } else {
           changes = [...accepted, proposalCID];
-          objectsList = [...acceptedObjects, await getChangeProcess(proposalCID)];
+          references = changes.map(cid => [cid]);
         }
       }
+      const objectsList = await loadProjectHistory(contract, account, projectName, references,
+        patch => localAPI('get_patch_info', { name: projectName, patch }));
       let currentProjectState = {
         state: -1,
         projectName,
         changes: objectsList,
         rebasePreview,
-        repositoryHistory: rebasePreview ? objectsList : visibleAcceptedObjects,
+        repositoryHistory: rebasePreview ? objectsList : objectsList.slice(0, visibleAccepted.length),
         repositoryChanges: visibleAccepted,
         repositoryHead: visibleAccepted.at(-1) || '',
         localStatus: null,
@@ -217,7 +199,7 @@ const ProjectPage = () => {
       setProject(currentProjectState)
       setLoading(false)
 
-  }, [account, commitCID, contract, getChangeProcess, projectName, proposalCID]);
+  }, [account, commitCID, contract, projectName, proposalCID]);
 
   const downloadProject = async () => {
     const response = await fetch(`${localAPIBase()}/api/download_project_archive`, {
@@ -413,7 +395,9 @@ const ProjectPage = () => {
                   })}
                 </div>
               ) : typeof fileContent.content === 'string' ? (
-                <CodeEditor code={fileContent.content} filename={fileContent.fileName} />
+                <Suspense fallback={<p role="status">Loading syntax highlighting…</p>}>
+                  <CodeEditor code={fileContent.content} filename={fileContent.fileName} />
+                </Suspense>
               ) : fileContent.content?.contentType?.startsWith('image/') ? (
                 <div className='project-file-image'>
                   {imageLoading && <IPFSLoadingState />}
@@ -520,7 +504,16 @@ const ProjectPage = () => {
           repositoryChanges={project.repositoryChanges}
           status={project.localStatus}
         />
-        <ProjectAvailability key={`availability:${projectName}`} cids={Array.from(new Set([
+        <ProjectAvailability key={`availability:${projectName}`}
+          history={[
+            ...(ipfsHistory?.projectName === projectName ? ipfsHistory.changes : []),
+            ...(isPrivateProject(projectName) ? [repositoryID(projectName).slice('private-'.length), projectName.split('@')[1]].filter(Boolean) : []),
+          ]}
+          onRepaired={() => getProjectDetails().catch(error => {
+            setLoadError(error.message || 'Could not retrieve project data.');
+            setLoading(false);
+          })}
+          cids={Array.from(new Set([
           ...(ipfsHistory?.projectName === projectName ? ipfsHistory.changes : []),
           ...(proposalCID ? [proposalCID] : []),
           ...(isPrivateProject(projectName) ? [repositoryID(projectName).slice('private-'.length), projectName.split('@')[1]].filter(Boolean) : []),

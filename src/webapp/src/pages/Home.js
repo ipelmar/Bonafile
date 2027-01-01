@@ -122,6 +122,7 @@ function Home() {
           <div className='home-brand'><PixelIcon name='sparkle' size={27} /><span>Bonafile</span><small>COMMUNITY CODE</small></div>
           <div className='home-topbar-actions'>
             <button type='button' className='home-nav-button' onClick={() => navigate('/local')}>Local checkouts</button>
+            <button type='button' className='home-nav-button' onClick={() => navigate('/settings')}>Settings</button>
             <HelpButton className='home-nav-button' />
             <button type='button' className='home-account home-nav-button' aria-label={`Profile for ${formatAddress(account, 6, 4)}`} title={account} onClick={() => navigate(`/${account}`)}>
               <AddressAvatar address={account} size={38} />

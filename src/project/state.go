@@ -90,6 +90,9 @@ func (s *Service) project(name string) (string, func(), error) {
 }
 
 func readDetails(dir string) (details, error) {
+	if err := recoverUpdate(dir); err != nil {
+		return details{}, err
+	}
 	var result details
 	data, err := os.ReadFile(filepath.Join(dir, "project_details.json"))
 	if err != nil {

@@ -9,10 +9,17 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/ipelmar/bonafile/src/patch"
+)
+
+const (
+	minConcurrentMaterializeFiles = 4
+	maxConcurrentMaterializeFiles = 16
 )
 
 // CheckoutBranch switches the files in the existing workspace to a branch's
@@ -218,7 +225,7 @@ func (s *Service) Download(ctx context.Context, name, parent string, changes []s
 			return 0, err
 		}
 	}
-	h := patch.NewHistory(s.store)
+	h := s.newHistory(ctx, s.store)
 	remote, err := h.Load(ctx, changes)
 	if err != nil {
 		return 0, err
@@ -254,6 +261,55 @@ func protectPath(name string) error {
 }
 
 func materialize(ctx context.Context, dir string, h *patch.History, t patch.Tree, folders, files []string) error {
+	return materializeUpdates(ctx, dir, h, t, folders, files, nil)
+}
+
+type checkoutSource struct {
+	root        *os.Root
+	base, local patch.Tree
+}
+
+func (source *checkoutSource) write(ctx context.Context, h *patch.History, name string, target patch.File, out io.Writer) error {
+	if source == nil || !patch.IsText(name) || !target.HasContentHash() {
+		return h.Write(ctx, name, target, out)
+	}
+	base, exists := source.base.Files[name]
+	if !exists || source.local.Files[name].Hash != base.Hash {
+		return h.Write(ctx, name, target, out)
+	}
+	// An unchanged local file can stand in for the entire old history.
+	file, err := source.root.Open(filepath.FromSlash(name))
+	if err != nil {
+		return err
+	}
+	info, err := file.Stat()
+	if err != nil || info.Size() > maxInPlaceTextBytes {
+		file.Close()
+		return h.Write(ctx, name, target, out)
+	}
+	data := make([]byte, info.Size())
+	_, readErr := io.ReadFull(file, data)
+	if err := errors.Join(readErr, file.Close()); err != nil {
+		return err
+	}
+	if !matchesTextHash(data, base.Hash) {
+		return h.Write(ctx, name, target, out)
+	}
+	text, ok, err := h.TextAfter(ctx, name, base, target, string(data))
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return h.Write(ctx, name, target, out)
+	}
+	if !matchesTextHash([]byte(text), target.Hash) {
+		return fmt.Errorf("incorrect target hash for %s", name)
+	}
+	_, err = io.WriteString(out, text)
+	return err
+}
+
+func materializeUpdates(ctx context.Context, dir string, h *patch.History, t patch.Tree, folders, files []string, source *checkoutSource) error {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return err
@@ -267,6 +323,7 @@ func materialize(ctx context.Context, dir string, h *patch.History, t patch.Tree
 			return err
 		}
 	}
+	lastParent := "."
 	for _, name := range files {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -275,19 +332,62 @@ func materialize(ctx context.Context, dir string, h *patch.History, t patch.Tree
 			return err
 		}
 		local := filepath.FromSlash(name)
-		if err := root.MkdirAll(filepath.Dir(local), 0755); err != nil {
-			return err
-		}
-		out, err := root.OpenFile(local, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)
-		if err != nil {
-			return err
-		}
-		writeErr := h.Write(ctx, name, t.Files[name], out)
-		if err := errors.Join(writeErr, out.Close()); err != nil {
-			return fmt.Errorf("write %s: %w", name, err)
+		if parent := filepath.Dir(local); parent != lastParent {
+			if err := root.MkdirAll(parent, 0755); err != nil {
+				return err
+			}
+			lastParent = parent
 		}
 	}
-	return nil
+	if len(files) == 0 {
+		return nil
+	}
+	workerCount := min(len(files), max(minConcurrentMaterializeFiles, min(runtime.GOMAXPROCS(0), maxConcurrentMaterializeFiles)))
+	workContext, cancel := context.WithCancel(ctx)
+	defer cancel()
+	jobs := make(chan string)
+	var workers sync.WaitGroup
+	var firstError error
+	var firstErrorOnce sync.Once
+	for range workerCount {
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
+			reader := h.NewReader()
+			for name := range jobs {
+				if workContext.Err() != nil {
+					return
+				}
+				local := filepath.FromSlash(name)
+				out, err := root.OpenFile(local, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)
+				if err == nil {
+					writeErr := source.write(workContext, reader, name, t.Files[name], out)
+					err = errors.Join(writeErr, out.Close())
+				}
+				if err != nil {
+					firstErrorOnce.Do(func() {
+						firstError = fmt.Errorf("write %s: %w", name, err)
+						cancel()
+					})
+					return
+				}
+			}
+		}()
+	}
+sendJobs:
+	for _, name := range files {
+		select {
+		case jobs <- name:
+		case <-workContext.Done():
+			break sendJobs
+		}
+	}
+	close(jobs)
+	workers.Wait()
+	if firstError != nil {
+		return firstError
+	}
+	return ctx.Err()
 }
 
 func copyTree(ctx context.Context, source, target string) error {

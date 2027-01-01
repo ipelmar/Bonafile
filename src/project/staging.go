@@ -104,7 +104,7 @@ func (s *Service) Stage(ctx context.Context, name string, paths []string, all, u
 			return err
 		}
 		defer root.Close()
-		source, err = patch.Scan(ctx, root, head, index)
+		source, err = scanStageSource(ctx, root, index, paths, all, head)
 		if err != nil {
 			return err
 		}
@@ -112,6 +112,9 @@ func (s *Service) Stage(ctx context.Context, name string, paths []string, all, u
 	next, err := selectPaths(index, source, paths, all)
 	if err != nil {
 		return err
+	}
+	if patch.Equal(index, next) {
+		return nil
 	}
 	old := d.Index
 	d.Index = ""
@@ -136,7 +139,7 @@ func (s *Service) Stage(ctx context.Context, name string, paths []string, all, u
 			_, err = io.Copy(out, in)
 			return err
 		}
-		if err := history.CreateFrom(ctx, stage, head, next, read); err != nil {
+		if err := history.CreateFromConcurrent(ctx, stage, head, next, read); err != nil {
 			os.RemoveAll(stage)
 			return err
 		}
@@ -234,7 +237,7 @@ func saveCommit(ctx context.Context, dir string, d details, history *patch.Histo
 			os.RemoveAll(commitDir)
 		}
 	}()
-	if err := history.CreateFrom(ctx, commitDir, head, index, func(name string, out io.Writer) error {
+	if err := history.CreateFromConcurrent(ctx, commitDir, head, index, func(name string, out io.Writer) error {
 		return history.Write(ctx, name, index.Files[name], out)
 	}); err != nil {
 		return LocalCommit{}, err

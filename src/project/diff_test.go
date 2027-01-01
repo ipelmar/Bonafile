@@ -16,3 +16,22 @@ func TestDiffEndings(t *testing.T) {
 		}
 	}
 }
+
+func TestLargeDiffKeepsContextAndOriginalLineNumbers(t *testing.T) {
+	prefix := strings.Repeat("unchanged before\n", 4000)
+	suffix := strings.Repeat("unchanged after\n", 4000)
+	var output strings.Builder
+	err := FormatDiff(&output, FileDiff{
+		Path: "large.txt", Before: []byte(prefix + "old\n" + suffix), After: []byte(prefix + "new\n" + suffix),
+		BeforeExists: true, AfterExists: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(output.String(), "@@ -3998,7 +3998,7 @@") ||
+		strings.Count(output.String(), "unchanged before") != 3 ||
+		strings.Count(output.String(), "unchanged after") != 3 ||
+		!strings.Contains(output.String(), "-old\n+new\n") {
+		t.Fatalf("unexpected large-file diff (%d bytes): %.350s", output.Len(), output.String())
+	}
+}

@@ -62,7 +62,7 @@ func (s *Service) update(ctx context.Context, dir string, d details, changes []s
 		return err
 	}
 	d.Changes = recognized
-	h, base, next, local, err := s.trees(ctx, d, changes)
+	h, base, next, err := s.historyTrees(ctx, d, changes)
 	if err != nil {
 		return err
 	}
@@ -70,7 +70,25 @@ func (s *Service) update(ctx context.Context, dir string, d details, changes []s
 	if err != nil {
 		return err
 	}
-	conflicts := collisions(base, next, local)
+	incoming := patch.Changed(base, next)
+	d.Changes = changes
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if len(incoming) == 0 {
+		return writeDetails(dir, d)
+	}
+	// A clean match on every touched file proves there are no conflicts.
+	// Other paths stay untouched, including untracked and locally edited files.
+	handled, err := s.applyInPlaceTextChanges(ctx, dir, d, h, base, next, incoming)
+	if handled || err != nil {
+		return err
+	}
+	local, err := s.workingTree(ctx, d.Path)
+	if err != nil {
+		return err
+	}
+	conflicts := collisionsForPaths(base, next, local, incoming)
 	for name := range conflicts {
 		switch actions[name] {
 		case useIncoming, deletePath, keepLocal:
@@ -80,7 +98,7 @@ func (s *Service) update(ctx context.Context, dir string, d details, changes []s
 	}
 
 	target := patch.Tree{Folders: maps.Clone(local.Folders), Files: maps.Clone(local.Files)}
-	for _, name := range patch.Changed(base, next) {
+	for _, name := range incoming {
 		if _, folderConflict := coveringConflict(conflicts, name); folderConflict {
 			continue
 		}
@@ -110,11 +128,10 @@ func (s *Service) update(ctx context.Context, dir string, d details, changes []s
 			}
 		}
 	}
-	d.Changes = changes
 	if patch.Equal(local, target) {
 		return writeDetails(dir, d)
 	}
-	return s.replaceCheckout(ctx, dir, d, h, local, target, replacementOptions{})
+	return s.replaceCheckout(ctx, dir, d, h, local, target, replacementOptions{historyBase: &base})
 }
 
 func applyPath(target, source patch.Tree, name string) {

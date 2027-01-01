@@ -27,12 +27,15 @@ type AvailabilityStorage interface {
 }
 
 type ObjectAvailability struct {
-	CID          string `json:"cid"`
-	Pinned       *bool  `json:"pinned"`
-	LocalRoot    *bool  `json:"localRoot"`
-	Providers    *int   `json:"providers"`
-	Partial      bool   `json:"partial,omitempty"`
-	SelfProvider bool   `json:"selfProvider,omitempty"`
+	CID                    string `json:"cid"`
+	Pinned                 *bool  `json:"pinned"`
+	LocalRoot              *bool  `json:"localRoot"`
+	LocalComplete          *bool  `json:"localComplete"`
+	ConfirmedCopies        *int   `json:"confirmedCopies"`
+	ConfirmationIncomplete bool   `json:"confirmationIncomplete,omitempty"`
+	Providers              *int   `json:"providers"`
+	Partial                bool   `json:"partial,omitempty"`
+	SelfProvider           bool   `json:"selfProvider,omitempty"`
 }
 
 type Availability struct {
@@ -61,6 +64,13 @@ func InspectAvailability(ctx context.Context, backendStorage AvailabilityStorage
 	if len(cids) != 0 {
 		result.PeerID = identities[storage.BackendForCID(cids[0])]
 	}
+	completeStorage, _ := backendStorage.(interface {
+		HasCompleteLocal(context.Context, string) (bool, error)
+	})
+	replicaStorage, _ := backendStorage.(interface {
+		ConfirmRemoteCopies(context.Context, string, string) (*storage.ReplicaObservation, error)
+	})
+	replicaSlots := make(chan struct{}, 2)
 	var group sync.WaitGroup
 	for i, cid := range cids {
 		group.Go(func() {
@@ -73,6 +83,16 @@ func InspectAvailability(ctx context.Context, backendStorage AvailabilityStorage
 				row.LocalRoot = &local
 			}
 			stop()
+			if row.LocalRoot != nil && !*row.LocalRoot {
+				row.LocalComplete = row.LocalRoot
+			} else if completeStorage != nil {
+				check, cancel := context.WithTimeout(ctx, 5*time.Second)
+				complete, err := completeStorage.HasCompleteLocal(check, cid)
+				cancel()
+				if err == nil {
+					row.LocalComplete = &complete
+				}
+			}
 			if lookup {
 				search, stop := context.WithTimeout(ctx, providerLookupTimeout)
 				peers, err := backendStorage.FindProviders(search, cid, providerLookupLimit)
@@ -85,6 +105,25 @@ func InspectAvailability(ctx context.Context, backendStorage AvailabilityStorage
 				row.Partial = err != nil || len(peers) >= providerLookupLimit
 				if err == nil || len(peers) > 0 {
 					row.Providers = &count
+				}
+				if replicaStorage != nil && storage.BackendForCID(cid) == storage.StorTor {
+					if row.Providers != nil && count == 0 && !row.Partial {
+						row.ConfirmedCopies = &count
+					} else {
+						select {
+						case replicaSlots <- struct{}{}:
+							probe, cancel := context.WithTimeout(ctx, 12*time.Second)
+							observation, err := replicaStorage.ConfirmRemoteCopies(probe, cid, identities[storage.StorTor])
+							cancel()
+							<-replicaSlots
+							row.ConfirmationIncomplete = err != nil || (observation != nil && observation.Incomplete)
+							if observation != nil {
+								row.ConfirmedCopies = &observation.Confirmed
+							}
+						case <-ctx.Done():
+							row.ConfirmationIncomplete = true
+						}
+					}
 				}
 			}
 			result.Objects[i] = row
