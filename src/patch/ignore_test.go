@@ -104,3 +104,24 @@ func TestScanIgnoreCancellationAndOversizedRules(t *testing.T) {
 		t.Fatal("oversized ignore file accepted")
 	}
 }
+
+func TestSelectiveScanPreservesIgnoreAndTrackedRules(t *testing.T) {
+	root, _ := ignoreFixture(t, map[string]string{
+		".gitignore":     "*.log\nblocked/\n",
+		"src/.gitignore": "!keep.log\n",
+		"src/keep.log":   "kept", "src/drop.log": "ignored", "blocked/tracked.log": "tracked",
+	})
+	tree, exact, err := ScanRegularFiles(t.Context(), root, []string{"src/keep.log"})
+	if err != nil || !exact || len(tree.Files) != 1 {
+		t.Fatalf("nested exception: %v %v %v", tree, exact, err)
+	}
+	if _, exact, err := ScanRegularFiles(t.Context(), root, []string{"src/drop.log"}); err != nil || exact {
+		t.Fatalf("ignored untracked file: %v %v", exact, err)
+	}
+	tracked := Empty()
+	tracked.Files["blocked/tracked.log"] = File{Hash: "old"}
+	tree, exact, err = ScanRegularFiles(t.Context(), root, []string{"blocked/tracked.log"}, tracked)
+	if err != nil || !exact || len(tree.Files) != 1 {
+		t.Fatalf("tracked exception: %v %v %v", tree, exact, err)
+	}
+}

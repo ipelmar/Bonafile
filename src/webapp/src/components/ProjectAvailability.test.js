@@ -7,7 +7,7 @@ import { localAPI } from '../utils/localAPI';
 
 vi.mock('../utils/localAPI', () => ({ localAPI: vi.fn() }));
 
-beforeEach(() => localAPI.mockReset());
+beforeEach(() => { localAPI.mockReset(); });
 
 test('reports partial cache, checks remote pins and repairs all history pages', async () => {
   const history = Array.from({ length: 9 }, (_, index) => `cid-${index}`);
