@@ -154,11 +154,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	}
 
 	switch command {
-	case "reviews", "vote", "snapshot", "create", "init", "projects", "info", "contributors", "distribution":
-	case "clone":
-		if len(commandArgs) == 1 {
-			ctx, err = unlockCheckout(ctx, service, commandArgs[0])
-		}
+	case "reviews", "vote", "snapshot", "create", "init", "projects", "info", "contributors", "distribution", "clone":
 	default:
 		if name, _, lookupErr := currentProject(); lookupErr == nil {
 			ctx, err = unlockCheckout(ctx, service, name)
@@ -280,7 +276,14 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		}
 		return printLog(stdout, status.Commits)
 	case "clone":
-		return runClone(ctx, service, commandArgs, chainEndpoint, httpClient, stdout)
+		return runClone(ctx, service, commandArgs, chainEndpoint, httpClient, stdout, func(name string) error {
+			controller, err := services.New(services.Options{Endpoint: endpoint, Projects: *state, Timeout: *timeout, ListenAddress: *listen}, store, service)
+			if err != nil {
+				return err
+			}
+			_, err = controller.Toggle(ctx, "project:"+name, true)
+			return err
+		})
 	default:
 		printUsage(stderr)
 		return fmt.Errorf("unknown command %q", command)

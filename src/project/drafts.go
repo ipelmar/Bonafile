@@ -88,10 +88,6 @@ func (s *Service) MyChanges(ctx context.Context, name string, cids []string) ([]
 	if err != nil {
 		return nil, false, err
 	}
-	current, err := s.workingTree(ctx, d.Path)
-	if err != nil {
-		return nil, false, err
-	}
 	base, err := patch.NewHistory(s.store).Load(ctx, cids)
 	if err != nil {
 		return nil, false, err
@@ -100,6 +96,14 @@ func (s *Service) MyChanges(ctx context.Context, name string, cids []string) ([]
 	if err != nil {
 		// A draft may refer to files from an older accepted history.
 		return slices.DeleteFunc(names, func(name string) bool { return slices.Contains(d.Hidden, name) }), true, nil
+	}
+	_, head, index, err := s.stagedTrees(ctx, dir, d)
+	if err != nil {
+		return nil, false, err
+	}
+	current, err := s.workingTree(ctx, d.Path, latest, head, index)
+	if err != nil {
+		return nil, false, err
 	}
 	return slices.DeleteFunc(names, func(name string) bool { return slices.Contains(d.Hidden, name) }), !patch.Equal(current, latest), nil
 }
@@ -129,10 +133,6 @@ func (s *Service) Save(ctx context.Context, name string, cids []string) (int, er
 		return 0, err
 	}
 	defer root.Close()
-	work, err := patch.Scan(ctx, root)
-	if err != nil {
-		return 0, err
-	}
 	h := patch.NewHistory(s.store)
 	base, err := h.Load(ctx, cids)
 	if err != nil {
@@ -143,6 +143,14 @@ func (s *Service) Save(ctx context.Context, name string, cids []string) (int, er
 		return 0, err
 	}
 	latest, draftErr := withLatest(dir, base, names)
+	_, head, index, err := s.stagedTrees(ctx, dir, d)
+	if err != nil {
+		return 0, err
+	}
+	work, err := patch.Scan(ctx, root, base, latest, head, index)
+	if err != nil {
+		return 0, err
+	}
 	if patch.Equal(work, base) || (draftErr == nil && patch.Equal(work, latest)) {
 		return NoChanges, nil
 	}
@@ -183,15 +191,19 @@ func (s *Service) Upload(ctx context.Context, name, change string, keepVisible b
 	if !slices.Contains(names, change) {
 		return "", fs.ErrNotExist
 	}
-	work, err := s.workingTree(ctx, d.Path)
-	if err != nil {
-		return "", err
-	}
 	base, err := patch.NewHistory(s.store).Load(ctx, d.Changes)
 	if err != nil {
 		return "", err
 	}
 	latest, err := withLatest(dir, base, names)
+	if err != nil {
+		return "", err
+	}
+	_, head, index, err := s.stagedTrees(ctx, dir, d)
+	if err != nil {
+		return "", err
+	}
+	work, err := s.workingTree(ctx, d.Path, latest, head, index)
 	if err != nil {
 		return "", err
 	}

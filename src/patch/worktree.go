@@ -17,8 +17,14 @@ import (
 	"strings"
 )
 
-func Scan(ctx context.Context, root *os.Root) (Tree, error) {
+// Scan excludes ignored untracked paths. Tracked trees keep existing files
+// visible even when a new ignore rule matches them.
+func Scan(ctx context.Context, root *os.Root, tracked ...Tree) (Tree, error) {
 	tree := Empty()
+	ignores := newIgnoreWalker(root, tracked)
+	if err := ignores.enter(".", ignoreScope{}, false); err != nil {
+		return tree, err
+	}
 	err := fs.WalkDir(root.FS(), ".", func(name string, entry fs.DirEntry, err error) error {
 		if err != nil || name == "." {
 			return err
@@ -27,6 +33,16 @@ func Scan(ctx context.Context, root *os.Root) (Tree, error) {
 			return err
 		}
 		if strings.EqualFold(entry.Name(), ".git") || strings.EqualFold(entry.Name(), ".patches") {
+			if entry.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		excluded, err := ignores.exclude(name, entry.IsDir())
+		if err != nil {
+			return err
+		}
+		if excluded {
 			if entry.IsDir() {
 				return fs.SkipDir
 			}

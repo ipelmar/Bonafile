@@ -68,7 +68,7 @@ func (s *Service) CheckoutBranch(ctx context.Context, currentName, targetName st
 	if err != nil {
 		return "", err
 	}
-	working, err := s.workingTree(ctx, workspace)
+	working, err := s.workingTree(ctx, workspace, currentHead, currentIndex)
 	if err != nil {
 		return "", err
 	}

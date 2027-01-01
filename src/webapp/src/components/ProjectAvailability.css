@@ -7,7 +7,7 @@
 .availability-objects li { padding: 0.65rem 0; border-top: 1px solid #796b5855; }
 .availability-objects li > span { display: flex; flex-wrap: wrap; gap: 0.35rem 0.75rem; margin-top: 0.3rem; }
 .availability-objects li > code { font: 0.78rem var(--font-code); }
-.availability-summary, .availability-objects li > span, .availability-note {
+.availability-summary, .availability-objects li > span {
   color: var(--brown-bright-text);
   font-size: 0.8rem;
 }

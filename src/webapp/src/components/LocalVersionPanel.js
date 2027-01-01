@@ -3,6 +3,8 @@ import React, { useState } from 'react';
 import { localAPI } from '../utils/localAPI';
 import { PixelButton } from './PixelUI';
 import PixelIcon from './PixelIcon';
+import ProjectSeeding from './ProjectSeeding';
+import './LocalVersionPanel.css';
 
 function shortID(id = '') {
   if (!id) return '';
@@ -16,6 +18,7 @@ function sameHistory(left, right) {
 
 export default function LocalVersionPanel({ loading, tracked, repositoryChanges = [], status, projectName, allowClone, onClone }) {
   const [folder, setFolder] = useState('');
+  const [seedClone, setSeedClone] = useState(false);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState('');
   async function act(operation) {
@@ -69,22 +72,27 @@ export default function LocalVersionPanel({ loading, tracked, repositoryChanges 
       ) : (
         <p className='project-local-empty'>{state === 'missing' ? 'No local checkout.' : 'No local commit found.'}</p>
       )}
-      {state === 'missing' && allowClone && repositoryChanges.length > 0 && <form onSubmit={event => {
+      {state === 'missing' && allowClone && repositoryChanges.length > 0 && <form className='local-clone-form' onSubmit={event => {
         event.preventDefault();
         act(async () => {
           await localAPI('download_project', { name: projectName, file_name: projectName, path: folder, changes: repositoryChanges });
+          if (seedClone) {
+            try { await localAPI('seed_project', { name: projectName }); }
+            catch (error) { setFeedback(`Checkout cloned. Seeding could not start: ${error.message}`); }
+          }
           await onClone();
         });
       }}>
         <label>Parent folder<input value={folder} onChange={event => setFolder(event.target.value)} placeholder="/home/you/projects" required /></label>
-        <PixelButton type="submit" disabled={busy || !folder.trim()}>Clone checkout</PixelButton>
+        <button type='button' className='clone-seeding-choice' aria-pressed={seedClone} disabled={busy}
+          onClick={() => setSeedClone(value => !value)}>
+          <span className='clone-seeding-marker' aria-hidden='true' /><span>Seed after cloning</span><small>{seedClone ? 'On' : 'Off'}</small>
+        </button>
+        <PixelButton type="submit" disabled={busy || !folder.trim()}>
+          {busy && <span className='project-head-spinner' aria-hidden='true' />}{busy ? 'Cloning…' : 'Clone checkout'}
+        </PixelButton>
       </form>}
-      {tracked && !loading && projectName && <div className="worktree-actions">
-        {[['seed_project','Seed project'],['unseed_project','Stop seeding']].map(([route,label]) =>
-          <PixelButton key={route} disabled={busy} onClick={() => act(async () => {
-            await localAPI(route,{name:projectName}); setFeedback(route === 'seed_project' ? 'Seeding enabled.' : 'Seeding stopped.');
-          })}>{label}</PixelButton>)}
-      </div>}
+      {tracked && !loading && projectName && <ProjectSeeding key={projectName} name={projectName} />}
       {feedback && <p role="status">{feedback}</p>}
     </EntranceBox>
   );

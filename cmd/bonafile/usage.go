@@ -17,7 +17,7 @@ func printUsage(out io.Writer) {
   create [--private] <name> [folder]   Create a project locally and publish it on-chain
   snapshot [--commit CID | --proposal CID] <project> <history|list|readme|show PATH|diff|blame PATH|zip>
                            Browse or export accepted repository content
-  clone <project-name>     Download a project into the current directory
+  clone [--seed] <project-name> Download a project; seeding is opt-in
   init <project> <folder>  Track an existing folder and store its base snapshot
   reset-local --confirm    Return local commits and staging to unstaged changes
   status                   Show staged, unstaged, and local commits for this checkout

@@ -28,7 +28,7 @@ export default function useLiveUpdates(name, contract, onChange) {
 
     const notify = event => {
       if (stopped) return;
-      if (!event?.name || isRelatedProject(event.name)) {
+      if (!name || !event?.name || isRelatedProject(event.name)) {
         onChangeRef.current(event);
       }
     };

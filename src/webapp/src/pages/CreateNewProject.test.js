@@ -98,7 +98,7 @@ test('initializes a local-only checkout without a contract transaction', async (
     <Route path="/local/:projectName" element={<ProjectRoute />} />
   </Routes></MemoryRouter>);
   fireEvent.change(screen.getByPlaceholderText('Project name'), {target:{value:'Local demo'}});
-  fireEvent.click(screen.getByLabelText('Local checkout only'));
+  fireEvent.click(screen.getByRole('radio', { name: 'Local checkout only' }));
   fireEvent.click(screen.getByRole('button', {name:/continue/i}));
   fireEvent.change(screen.getByLabelText('Local folder path'), {target:{value:'/tmp/demo'}});
   fireEvent.click(screen.getByRole('button', {name:/create project/i}));

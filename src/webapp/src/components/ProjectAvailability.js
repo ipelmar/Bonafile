@@ -8,10 +8,10 @@ import './ProjectAvailability.css';
 const PAGE_SIZE = 8;
 
 function providerLabel(object) {
-  if (object.providers == null) return object.partial ? 'Lookup incomplete' : 'Providers unchecked';
+  if (object.providers == null) return object.partial ? 'Other nodes: lookup incomplete' : 'Other nodes: not checked';
   const count = object.providers;
   const peers = count === 1 ? 'provider' : 'providers';
-  return `${count} remote ${peers}${object.partial ? ' (partial)' : ''}${object.selfProvider ? ' + this node' : ''}`;
+  return `${count} remote ${peers}${object.partial ? ' (partial)' : ''}${object.selfProvider ? ' · this node also advertised' : ''}`;
 }
 
 function AvailabilityPage({ changes, onClose, page, lastPage, onPage }) {
@@ -41,8 +41,8 @@ function AvailabilityPage({ changes, onClose, page, lastPage, onPage }) {
       backdropClassName='change-backdrop' onClose={onClose}>
       {result.availability && (
         <div className='availability-summary'>
-          <span title={result.availability.peerId}>Node <code>{result.availability.peerId}</code></span>
-          <span>{pinCount} pinned · {missingCount} missing roots{unknownCount > 0 && ` · ${unknownCount} unknown`} on this page</span>
+          <span title={result.availability.peerId}>This node <code>{result.availability.peerId}</code></span>
+          <span>{pinCount} commit {pinCount === 1 ? 'object' : 'objects'} pinned here · {missingCount} missing roots{unknownCount > 0 && ` · ${unknownCount} unknown`} on this page</span>
         </div>
       )}
       {checking && <p role='status'>{lookup.providers ? 'Looking for storage providers…' : 'Checking local storage…'}</p>}
@@ -63,7 +63,6 @@ function AvailabilityPage({ changes, onClose, page, lastPage, onPage }) {
           ))}
         </ul>
       )}
-      <p className='availability-note'>Provider records indicate which peers advertise a CID. A download also needs its linked blocks.</p>
       <footer className='availability-actions'>
         <PixelButton disabled={checking} onClick={() => setLookup({ providers: false })}>Recheck local</PixelButton>
         <PixelButton primary disabled={checking} onClick={() => setLookup({ providers: true })}>Find providers</PixelButton>
@@ -96,7 +95,7 @@ export default function ProjectAvailability({ cids }) {
     <PixelPanel order={5} className='project-availability'>
       <header className='project-version-heading'>
         <span className='project-card-kicker'><PixelIcon name='folder' size={18} /> Storage availability</span>
-        <small>{cids.length} objects</small>
+        <small>{cids.length} commit {cids.length === 1 ? 'object' : 'objects'}</small>
       </header>
       <PixelButton aria-haspopup='dialog' onClick={() => { setPage(0); setOpen(true); }}>Check availability</PixelButton>
       {open && <AvailabilityPage key={pageKey} changes={stableChanges} page={visiblePage} lastPage={lastPage}
