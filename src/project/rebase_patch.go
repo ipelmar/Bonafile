@@ -27,7 +27,7 @@ func writeReplay(ctx context.Context, dir, workspace string, h *patch.History, b
 		return result, err
 	}
 	info.CommitID = filepath.Base(path)
-	err = h.CreateFrom(ctx, path, before, after, func(name string, out io.Writer) error {
+	err = h.CreateFromConcurrent(ctx, path, before, after, func(name string, out io.Writer) error {
 		for conflict, choice := range choices {
 			if choice == "manual" && patch.Within(name, conflict) {
 				file, err := os.OpenInRoot(workspace, filepath.FromSlash(name))
@@ -82,7 +82,7 @@ func (s *Service) prepareRebase(ctx context.Context, dir string, d details, h *p
 		return nil, err
 	}
 	defer os.RemoveAll(temp)
-	if err = h.CreateFrom(ctx, temp, before, after, func(name string, w io.Writer) error { return h.Write(ctx, name, after.Files[name], w) }); err != nil {
+	if err = h.CreateFromConcurrent(ctx, temp, before, after, func(name string, w io.Writer) error { return h.Write(ctx, name, after.Files[name], w) }); err != nil {
 		return nil, err
 	}
 	info := PatchInfo{

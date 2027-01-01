@@ -145,6 +145,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, *timeout)
 	defer cancel()
+	if command == "settings" {
+		return runSettings(service, commandArgs, stdout)
+	}
 	txSigner, err := prepareTransactionSigner(keystoreDirectory, chainAccount, args, stderr)
 	if err != nil {
 		return err

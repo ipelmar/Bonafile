@@ -43,6 +43,9 @@ func IsLineText(name string) bool {
 }
 
 func normalizeText(text string) string {
+	if strings.IndexByte(text, '\r') < 0 {
+		return text
+	}
 	return strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n")
 }
 
@@ -55,57 +58,6 @@ func splitLines(text string) []string {
 		result = result[:len(result)-1]
 	}
 	return result
-}
-
-// A single hunk also works with the original Python reader, which uses the
-// new line offset to locate a hunk in the old file.
-func makeDelta(before, after string) string {
-	first := 0
-	for before != "" && after != "" {
-		old, restOld := takeLine(before)
-		next, restNew := takeLine(after)
-		if old != next {
-			break
-		}
-		before, after = restOld, restNew
-		first++
-	}
-	for before != "" && after != "" {
-		oldStart, newStart := lastLineStart(before), lastLineStart(after)
-		if before[oldStart:] != after[newStart:] {
-			break
-		}
-		before, after = before[:oldStart], after[:newStart]
-	}
-	if before == "" && after == "" {
-		return ""
-	}
-	rangeAt := func(text string) string {
-		if text == "" {
-			return fmt.Sprintf("%d,0", first)
-		}
-		count := strings.Count(text, "\n")
-		if !strings.HasSuffix(text, "\n") {
-			count++
-		}
-		return fmt.Sprintf("%d,%d", first+1, count)
-	}
-	var delta strings.Builder
-	fmt.Fprintf(&delta, "@@ -%s +%s @@\n", rangeAt(before), rangeAt(after))
-	write := func(sign byte, text string) {
-		for text != "" {
-			line, rest := takeLine(text)
-			delta.WriteByte(sign)
-			delta.WriteString(line)
-			if !strings.HasSuffix(line, "\n") {
-				delta.WriteString("\n\\\n")
-			}
-			text = rest
-		}
-	}
-	write('-', before)
-	write('+', after)
-	return delta.String()
 }
 
 func takeLine(text string) (line, rest string) {
@@ -133,7 +85,8 @@ func applyDelta(before, delta string) (string, error) {
 		return before, nil
 	}
 	var result strings.Builder
-	result.Grow(len(before))
+	// Leave space for a small insertion without reallocating the entire file.
+	result.Grow(len(before) + min(len(delta), 32<<10))
 	originalLine := 0
 	for delta != "" {
 		headerLine, remaining := takeLine(delta)
@@ -196,6 +149,91 @@ func applyDelta(before, delta string) (string, error) {
 	return result.String(), nil
 }
 
+func applyDeltaLines(lines []string, delta string) ([]string, error) {
+	patchLine := 1
+	for strings.HasPrefix(delta, "--- ") || strings.HasPrefix(delta, "+++ ") {
+		_, delta = takeLine(delta)
+		patchLine++
+	}
+	if delta == "" {
+		return lines, nil
+	}
+	originalLine := 0
+	lineShift := 0
+	for delta != "" {
+		headerLine, remaining := takeLine(delta)
+		oldStart, removed, newStart, added, ok := parseHunkHeader(headerLine)
+		if !ok {
+			return nil, fmt.Errorf("invalid patch hunk at line %d", patchLine)
+		}
+		start := oldStart
+		if removed != 0 {
+			start--
+		}
+		if start < originalLine || oldStart < 0 || newStart < 0 || removed < 0 || added < 0 {
+			return nil, fmt.Errorf("invalid patch range at line %d", patchLine)
+		}
+		currentStart := start + lineShift
+		if currentStart < 0 || currentStart > len(lines) {
+			return nil, fmt.Errorf("invalid patch range at line %d", patchLine)
+		}
+		delta = remaining
+		patchLine++
+		replacement := make([]string, 0, min(added, 64))
+		oldLines := 0
+		for delta != "" && !strings.HasPrefix(delta, "@@") {
+			var edit string
+			edit, delta = takeLine(delta)
+			editLine := patchLine
+			patchLine++
+			if strings.HasPrefix(delta, "\\") {
+				edit = strings.TrimSuffix(edit, "\n")
+				_, delta = takeLine(delta)
+				patchLine++
+			}
+			if edit == "" {
+				return nil, fmt.Errorf("invalid patch edit at line %d", editLine)
+			}
+			switch edit[0] {
+			case '-', ' ':
+				lineIndex := currentStart + oldLines
+				if removed == 0 || lineIndex >= len(lines) || lines[lineIndex] != edit[1:] {
+					return nil, fmt.Errorf("patch does not match original at line %d", start+oldLines+1)
+				}
+				oldLines++
+				removed--
+			case '+':
+			default:
+				return nil, fmt.Errorf("invalid patch edit at line %d", editLine)
+			}
+			if edit[0] != '-' {
+				replacement = append(replacement, edit[1:])
+				added--
+			}
+		}
+		if removed != 0 || added != 0 {
+			return nil, fmt.Errorf("patch hunk has incorrect line counts")
+		}
+		sourceEnd := currentStart + oldLines
+		if sourceEnd > len(lines) {
+			return nil, fmt.Errorf("invalid patch range at line %d", patchLine)
+		}
+		newLength := len(lines) - oldLines + len(replacement)
+		if len(replacement) > oldLines {
+			lines = append(lines, make([]string, len(replacement)-oldLines)...)
+		}
+		if len(replacement) != oldLines {
+			copy(lines[currentStart+len(replacement):], lines[sourceEnd:])
+			clear(lines[newLength:])
+		}
+		lines = lines[:newLength]
+		copy(lines[currentStart:], replacement)
+		lineShift += len(replacement) - oldLines
+		originalLine = start + oldLines
+	}
+	return lines, nil
+}
+
 func parseHunkHeader(header string) (oldStart, removed, newStart, added int, ok bool) {
 	if !strings.HasPrefix(header, "@@ -") {
 		return 0, 0, 0, 0, false
@@ -255,6 +293,16 @@ func skipLines(text string, lines int) (int, bool) {
 			lines -= newlines
 			offset = end
 			continue
+		}
+		for end-offset > 512 {
+			mid := offset + (end-offset)/2
+			count := strings.Count(text[offset:mid], "\n")
+			if lines > count {
+				lines -= count
+				offset = mid
+			} else {
+				end = mid
+			}
 		}
 		for range lines {
 			index := strings.IndexByte(text[offset:], '\n')

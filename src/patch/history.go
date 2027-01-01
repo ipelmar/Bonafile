@@ -10,11 +10,20 @@ import (
 	"io/fs"
 	"maps"
 	"path"
+	"runtime"
 	"slices"
 	"strings"
+	"sync"
+)
+
+const (
+	minParallelManifestReads     = 4
+	maxParallelManifestReads     = 16
+	textDeltaLineReplayThreshold = 5
 )
 
 // Store is the subset of UnixFS used by Bonafile's patch format.
+// Implementations must support concurrent read calls.
 type Store interface {
 	CatPath(context.Context, string, string, io.Writer) error
 	Links(context.Context, string, string) (map[string]string, error)
@@ -39,9 +48,10 @@ type manifest struct {
 }
 
 type payload struct {
-	cid, name string
-	previous  *payload
-	count     int
+	cid, name      string
+	previous       *payload
+	count          int
+	hasContentHash bool
 }
 
 type File struct {
@@ -63,6 +73,7 @@ type History struct {
 	manifests map[string]manifest
 	links     map[string]map[string]string
 	shared    *ManifestCache
+	payloads  *historyPayloadCache
 }
 
 // A History reuses manifests and directory listings within one operation.
@@ -71,7 +82,18 @@ func NewHistory(store Store) *History {
 }
 
 func NewHistoryWithCache(store Store, cache *ManifestCache) *History {
-	return &History{store: store, manifests: map[string]manifest{}, links: map[string]map[string]string{}, shared: cache}
+	return &History{
+		store: store, manifests: map[string]manifest{}, links: map[string]map[string]string{},
+		shared: cache, payloads: &historyPayloadCache{},
+	}
+}
+
+// NewReader returns an independent history reader for concurrent file reads.
+// Readers share bounded caches, but keep their traversal maps private.
+func (h *History) NewReader() *History {
+	reader := NewHistoryWithCache(h.store, h.shared)
+	reader.payloads = h.payloads
+	return reader
 }
 
 func Read(ctx context.Context, store Store, cid, name string, limit int) ([]byte, error) {
@@ -94,6 +116,15 @@ func (b *limitedBuffer) Write(data []byte) (int, error) {
 	return n, err
 }
 
+func (b *limitedBuffer) WriteString(data string) (int, error) {
+	if len(data) > b.remaining {
+		return 0, errors.New("IPFS object exceeds size limit")
+	}
+	n, err := io.WriteString(b.destination, data)
+	b.remaining -= n
+	return n, err
+}
+
 func (h *History) Load(ctx context.Context, cids []string) (Tree, error) {
 	tree := Empty()
 	if err := h.replay(ctx, tree, cids); err != nil {
@@ -111,16 +142,62 @@ func (h *History) Replay(ctx context.Context, base Tree, cids []string) (Tree, e
 }
 
 func (h *History) replay(ctx context.Context, tree Tree, cids []string) error {
-	for _, cid := range cids {
+	for start := 0; start < len(cids); start += maxParallelManifestReads {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		m, err := h.readManifest(ctx, cid)
-		if err != nil {
-			return err
+		end := min(start+maxParallelManifestReads, len(cids))
+		batch := cids[start:end]
+		manifests := make([]manifest, len(batch))
+		failures := make([]error, len(batch))
+		var pending []int
+		for index, cid := range batch {
+			if cached, ok := h.manifests[cid]; ok {
+				manifests[index] = cached
+				continue
+			}
+			if cached, ok := h.shared.get(cid); ok {
+				manifests[index] = cached
+				h.manifests[cid] = cached
+				continue
+			}
+			pending = append(pending, index)
 		}
-		if err := tree.apply(cid, m); err != nil {
-			return fmt.Errorf("interpret patch %s: %w", cid, err)
+		if len(pending) == 1 {
+			index := pending[0]
+			manifests[index], failures[index] = h.readManifest(ctx, batch[index])
+		} else if len(pending) > 1 {
+			var readers sync.WaitGroup
+			workerCount := min(len(pending), max(minParallelManifestReads, min(runtime.GOMAXPROCS(0), maxParallelManifestReads)))
+			jobs := make(chan int)
+			for range workerCount {
+				readers.Add(1)
+				go func() {
+					defer readers.Done()
+					for index := range jobs {
+						reader := h.NewReader()
+						manifests[index], failures[index] = reader.readManifest(ctx, batch[index])
+					}
+				}()
+			}
+			for _, index := range pending {
+				jobs <- index
+			}
+			close(jobs)
+			readers.Wait()
+		}
+		for index, cid := range batch {
+			if failures[index] != nil {
+				return failures[index]
+			}
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			m := manifests[index]
+			h.manifests[cid] = m
+			if err := tree.apply(cid, m); err != nil {
+				return fmt.Errorf("interpret patch %s: %w", cid, err)
+			}
 		}
 	}
 	return nil
@@ -223,7 +300,7 @@ func (t Tree) applyFile(cid, folder string, c fileChange) error {
 		if c.ContentHash != "" {
 			hash = c.ContentHash
 		}
-		part := &payload{cid: cid, name: payloadName(*c.Hash, *c.NewName), count: 1}
+		part := &payload{cid: cid, name: payloadName(*c.Hash, *c.NewName), count: 1, hasContentHash: c.ContentHash != ""}
 		if c.Sign == "?" && IsText(name) {
 			old, ok := t.Files[name]
 			if !ok {
@@ -266,11 +343,30 @@ func (h *History) Text(ctx context.Context, file File) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	content := string(initial)
-	if len(parts) > 1 {
-		content = normalizeText(content)
+	return h.replayText(ctx, initial, parts[1:])
+}
+
+func (h *History) replayText(ctx context.Context, content string, parts []*payload) (string, error) {
+	if len(parts) == 0 {
+		return content, nil
 	}
-	for _, part := range parts[1:] {
+	content = normalizeText(content)
+	var err error
+	if len(parts)+1 >= textDeltaLineReplayThreshold && strings.Count(content, "\n") < 500_000 {
+		lines := splitLines(content)
+		for _, part := range parts {
+			data, err := h.readPayload(ctx, part)
+			if err != nil {
+				return "", err
+			}
+			lines, err = applyDeltaLines(lines, normalizeText(data))
+			if err != nil {
+				return "", fmt.Errorf("apply text patch %s: %w", part.cid, err)
+			}
+		}
+		return strings.Join(lines, ""), nil
+	}
+	for _, part := range parts {
 		content, err = h.applyTextPayload(ctx, part, content)
 		if err != nil {
 			return "", err
@@ -279,8 +375,29 @@ func (h *History) Text(ctx context.Context, file File) (string, error) {
 	return content, nil
 }
 
-func (h *History) readPayload(ctx context.Context, part *payload) ([]byte, error) {
-	return Read(ctx, h.store, part.cid, "changes/"+part.name, maxPatchPayloadBytes)
+// HasContentHash distinguishes the explicit content hash from legacy
+// manifests, whose hash can identify either a delta or its result.
+func (file File) HasContentHash() bool {
+	return file.latest != nil && file.latest.hasContentHash
+}
+
+// TextAfter applies only the payloads added after base to a verified local copy.
+func (h *History) TextAfter(ctx context.Context, name string, base, target File, current string) (string, bool, error) {
+	if !IsText(name) || base.latest == nil {
+		return "", false, nil
+	}
+	var parts []*payload
+	part := target.latest
+	for part != nil && part != base.latest {
+		parts = append(parts, part)
+		part = part.previous
+	}
+	if part == nil {
+		return "", false, nil
+	}
+	slices.Reverse(parts)
+	text, err := h.replayText(ctx, current, parts)
+	return text, true, err
 }
 
 func (h *History) applyTextPayload(ctx context.Context, part *payload, before string) (string, error) {
@@ -288,7 +405,7 @@ func (h *History) applyTextPayload(ctx context.Context, part *payload, before st
 	if err != nil {
 		return "", err
 	}
-	content, err := applyDelta(before, normalizeText(string(data)))
+	content, err := applyDelta(before, normalizeText(data))
 	if err != nil {
 		return "", fmt.Errorf("apply text patch %s: %w", part.cid, err)
 	}

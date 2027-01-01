@@ -13,7 +13,8 @@ func printUsage(out io.Writer) {
 	fmt.Fprintf(out, "%s  bonafile [global flags] <command> [arguments]\n", style.heading("USAGE"))
 	fmt.Fprintf(out, "   %s  %s\n\n", style.muted("Try"), style.brand("bonafile status   ·   bonafile services   ·   bonafile help"))
 	fmt.Fprintf(out, "%s\n", style.heading("WORKSPACE"))
-	fmt.Fprintln(out, `  services                 Manage the local app and per-project IPFS seeding
+	fmt.Fprintln(out, `  settings [recovery on|off]  View or change local update recovery (default off)
+  services                 Manage the local app and per-project IPFS seeding
   create [--private] <name> [folder]   Create a project locally and publish it on-chain
   snapshot [--commit CID | --proposal CID] <project> <history|list|readme|show PATH|diff|blame PATH|zip>
                            Browse or export accepted repository content

@@ -23,6 +23,7 @@ const CreateNewProject = lazy(() => import('./pages/CreateNewProject'));
 const ProjectPage = lazy(() => import('./pages/ProjectPage'));
 const ProjectDevelopment = lazy(() => import('./pages/ProjectDevelopment'));
 const AccountPage = lazy(() => import('./pages/AccountPage'));
+const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 const HelpPage = lazy(() => import('./pages/HelpPage'));
 
 const isLocalHost = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(window.location.hostname.toLowerCase());
@@ -41,6 +42,7 @@ function AppRoutes() {
       setNetworkError(error.message || 'Could not switch wallet network.');
     }
   }
+  if (location.pathname === '/settings') return <Suspense fallback={<p role='status'>Loading settings…</p>}><SettingsPage /></Suspense>;
   if (checkingWallet || checkingContract) {
     return <div className="background center wallet-check" role="status" aria-label="Checking wallet"><div id="loader" /></div>;
   }

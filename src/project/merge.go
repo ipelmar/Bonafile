@@ -81,7 +81,7 @@ func (s *Service) ResolveMerge(ctx context.Context, target, source, checkpoint [
 	if err := os.Mkdir(dir, 0700); err != nil {
 		return "", err
 	}
-	if err := history.CreateFrom(ctx, dir, targetTree, merged, func(name string, out io.Writer) error {
+	if err := history.CreateFromConcurrent(ctx, dir, targetTree, merged, func(name string, out io.Writer) error {
 		if text, ok := replacements[name]; ok {
 			_, err := io.WriteString(out, text)
 			return err

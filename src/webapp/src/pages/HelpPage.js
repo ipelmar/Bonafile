@@ -21,7 +21,7 @@ export default function HelpPage() {
             <PixelIcon name='previous' size={18} /> Back
           </button>
           <div className='help-title'><PixelIcon name='sparkle' size={22} /><h1>Help</h1></div>
-          <span />
+          <button type='button' onClick={() => navigate('/settings')}>Settings</button>
         </header>
         <nav className='help-topics' aria-label='Help topics'>
           {guides.map(guide => (

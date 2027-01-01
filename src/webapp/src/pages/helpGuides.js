@@ -2,6 +2,16 @@ import React from 'react';
 
 export const guides = [
   {
+    id: 'update-recovery', icon: 'sync', title: 'Update recovery settings',
+    intro: 'Open Settings and enable Recover interrupted updates for additional protection against crashes during direct text updates.',
+    points: [
+      ['Performance', 'Off by default for faster updates. Enabling recovery forces extra disk writes and can noticeably slow updates, especially across many files.'],
+      ['Local preference', 'This setting applies to this local Bonafile instance. It does not affect shared patches, accepted history, consensus, or other users. CLI users can run bonafile settings recovery on or bonafile settings recovery off.'],
+      ['Recovery', 'When you reopen a project, Bonafile completes any pending journaled update. Conflicting local edits stop recovery and preserve the journal. Existing journals still recover after you switch the setting off.'],
+      ['Coverage', 'Protection currently covers direct text updates. Branch switches and staged file replacements are not yet covered.'],
+    ],
+  },
+  {
     id: 'seeding', icon: 'folder', title: 'Seeding with IPFS', wide: true,
     intro: 'The blockchain records patch IDs, called CIDs. IPFS stores the patches. Seeding keeps a copy pinned on your node so other peers can download it.',
     points: [

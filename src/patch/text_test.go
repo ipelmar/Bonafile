@@ -2,6 +2,7 @@ package patch
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -111,17 +112,89 @@ func TestApplyLegacyMultiHunkDelta(t *testing.T) {
 	if err != nil || got != "one\nSECOND\nthree\nFOUR\n" {
 		t.Fatalf("legacy patch = %q, %v", got, err)
 	}
+	lines, err := applyDeltaLines(splitLines(original), delta)
+	if err != nil || strings.Join(lines, "") != got {
+		t.Fatalf("line-based legacy patch = %q, %v", strings.Join(lines, ""), err)
+	}
 }
 
 func FuzzTextDeltaRoundTrip(f *testing.F) {
 	f.Add("line\r\nold\nlast", "line\r\nnew\nlast")
 	f.Add("a\nb\n", "a\n\nb\n")
 	f.Add("", "\r")
+	f.Add("foo\n"+strings.Repeat("x\n", 1040)+"before", "bar\n"+strings.Repeat("x\n", 1040)+"after")
 	f.Fuzz(func(t *testing.T, before, after string) {
 		before, after = normalizeText(before), normalizeText(after)
-		result, err := applyDelta(before, makeDelta(before, after))
+		delta := makeDelta(before, after)
+		result, err := applyDelta(before, delta)
 		if err != nil || result != after {
 			t.Fatalf("delta round trip: got %q, want %q, error %v", result, after, err)
 		}
+		lines, err := applyDeltaLines(splitLines(before), delta)
+		if err != nil || strings.Join(lines, "") != after {
+			t.Fatalf("line delta round trip: got %q, want %q, error %v", strings.Join(lines, ""), after, err)
+		}
 	})
+}
+
+func TestCompactDeltaSkipsDistantUnchangedLines(t *testing.T) {
+	gap := strings.Repeat("unchanged line\n", 10000)
+	for _, test := range []struct{ before, after string }{
+		{"foo\n" + gap + "bar", "FOO\n" + gap + "BAR"},
+		{"foo\n" + gap + "bar\n", "longer\n" + gap + "shorter\nplus\n"},
+		{"foo\n" + gap + "bar\n", "longer\n" + gap},
+		{gap + "x\n" + gap, gap + "x2\n" + gap},
+		{gap + "one\n" + gap + "two\n" + gap + "three", gap + "ONE\n" + gap + "TWO\n" + gap + "THREE"},
+	} {
+		delta := makeDelta(test.before, test.after)
+		if len(delta) > 150 {
+			t.Fatalf("patch contains unchanged gap (%d bytes)", len(delta))
+		}
+		text, err := applyDelta(test.before, delta)
+		if err != nil || text != test.after {
+			t.Fatalf("apply %q: %v", delta, err)
+		}
+		lines, err := applyDeltaLines(splitLines(test.before), delta)
+		if err != nil || strings.Join(lines, "") != test.after {
+			t.Fatalf("replay %q: %v", delta, err)
+		}
+	}
+}
+
+func TestInvalidDirectEditsFallBackWithoutLargeAllocations(t *testing.T) {
+	for _, delta := range []string{
+		"@@ -0 +0 @@\n-a\n+b\n",
+		"@@ -1 +1 @@\n-a\n+b\n@@ -1 +1 @@\n-b\n+c\n",
+		"@@ -1,9223372036854775807 +1,9223372036854775807 @@\n-a\n+b\n",
+		"@@ -1 +1 @@\n-a\n+b\n+c\n",
+	} {
+		if _, ok := sameLengthLineReplacements(delta); ok {
+			t.Fatalf("accepted %q", delta)
+		}
+		if _, err := applyDeltaLines([]string{"a\n"}, delta); err == nil {
+			t.Fatalf("replayed %q", delta)
+		}
+	}
+}
+
+func TestCompactShiftedInsertionsAndDeletions(t *testing.T) {
+	gap := strings.Repeat("unchanged\n", 20000)
+	for _, pair := range [][2]string{
+		{"start\n" + gap + "end\n", "new\nstart\n" + gap + "END\n"},
+		{"delete\nstart\n" + gap + "end\n", "start\n" + gap + "END\n"},
+		{"start\n" + gap + "remove\n" + gap + "end", "insert\nstart\n" + gap + gap + "END"},
+	} {
+		delta := makeDelta(pair[0], pair[1])
+		if len(delta) > 300 {
+			t.Fatalf("patch too large: %d", len(delta))
+		}
+		got, err := applyDelta(pair[0], delta)
+		if err != nil || got != pair[1] {
+			t.Fatalf("apply: %v", err)
+		}
+		lines, err := applyDeltaLines(splitLines(pair[0]), delta)
+		if err != nil || strings.Join(lines, "") != pair[1] {
+			t.Fatalf("line replay: %v", err)
+		}
+	}
 }

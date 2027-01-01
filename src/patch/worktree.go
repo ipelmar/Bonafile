@@ -6,19 +6,23 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 )
 
 func Scan(ctx context.Context, root *os.Root) (Tree, error) {
 	tree := Empty()
-	scanner := worktreeScanner{root: root}
+	var names []string
 	err := fs.WalkDir(root.FS(), ".", func(name string, entry fs.DirEntry, err error) error {
 		if err != nil || name == "." {
 			return err
@@ -42,19 +46,74 @@ func Scan(ctx context.Context, root *os.Root) (Tree, error) {
 		if !entry.Type().IsRegular() {
 			return fmt.Errorf("unsupported file type: %s", name)
 		}
-		file, err := scanner.file(ctx, name)
-		if err != nil {
-			return err
-		}
-		tree.Files[name] = file
+		names = append(names, name)
 		return nil
 	})
-	return tree, err
+	if err != nil {
+		return Tree{}, err
+	}
+	return scanFiles(ctx, root, tree, names)
 }
 
+var scanBuffers = sync.Pool{New: func() any { return new([32 << 10]byte) }}
+
 type worktreeScanner struct {
-	root       *os.Root
-	textBuffer []byte
+	root   *os.Root
+	buffer []byte
+}
+
+func scanFiles(ctx context.Context, root *os.Root, tree Tree, names []string) (Tree, error) {
+	if len(names) == 0 {
+		return tree, ctx.Err()
+	}
+	tree.Files = make(map[string]File, len(names))
+	workers := min(runtime.GOMAXPROCS(0), 8, 1+(len(names)-1)/8)
+	if workers == 1 {
+		buffer := scanBuffers.Get().(*[32 << 10]byte)
+		defer scanBuffers.Put(buffer)
+		scanner := worktreeScanner{root, buffer[:]}
+		for _, name := range names {
+			file, err := scanner.file(ctx, name)
+			if err != nil {
+				return Tree{}, err
+			}
+			tree.Files[name] = file
+		}
+		return tree, nil
+	}
+	files := make([]File, len(names))
+	var next atomic.Uint64
+	var group sync.WaitGroup
+	errs := make([]error, workers)
+	for worker := range workers {
+		group.Go(func() {
+			buffer := scanBuffers.Get().(*[32 << 10]byte)
+			defer scanBuffers.Put(buffer)
+			scanner := worktreeScanner{root, buffer[:]}
+			for {
+				index := int(next.Add(1) - 1)
+				if index >= len(names) {
+					return
+				}
+				file, err := scanner.file(ctx, names[index])
+				if err != nil {
+					errs[worker] = err
+					return
+				}
+				files[index] = file
+			}
+		})
+	}
+	group.Wait()
+	for _, err := range errs {
+		if err != nil {
+			return Tree{}, err
+		}
+	}
+	for index, name := range names {
+		tree.Files[name] = files[index]
+	}
+	return tree, ctx.Err()
 }
 
 func (scan *worktreeScanner) file(ctx context.Context, name string) (File, error) {
@@ -68,15 +127,12 @@ func (scan *worktreeScanner) file(ctx context.Context, name string) (File, error
 	defer file.Close()
 	hash := sha256.New()
 	if IsText(name) {
-		if scan.textBuffer == nil {
-			scan.textBuffer = make([]byte, 32<<10)
-		}
-		if err := hashWorktreeText(ctx, hash, file, scan.textBuffer); err != nil {
+		if err := hashWorktreeText(ctx, hash, file, scan.buffer); err != nil {
 			return File{}, fmt.Errorf("hash text file %q: %w", name, err)
 		}
 	} else {
 		encoder := base64.NewEncoder(base64.StdEncoding, hash)
-		if _, err := io.Copy(encoder, file); err != nil {
+		if _, err := io.CopyBuffer(encoder, struct{ io.Reader }{file}, scan.buffer); err != nil {
 			return File{}, err
 		}
 		if err := encoder.Close(); err != nil {
@@ -90,8 +146,8 @@ func (scan *worktreeScanner) file(ctx context.Context, name string) (File, error
 // ScanRegularFiles reads only explicitly selected existing files. A caller
 // must fall back to Scan for directories, removals, or type changes.
 func ScanRegularFiles(ctx context.Context, root *os.Root, names []string) (Tree, bool, error) {
-	scanner := worktreeScanner{root: root}
-	tree := Empty()
+	selected := make([]string, 0, len(names))
+	seen := make(map[string]bool, len(names))
 	checkedParents := make(map[string]bool)
 	for _, name := range names {
 		relative, err := Relative(name)
@@ -109,15 +165,13 @@ func ScanRegularFiles(ctx context.Context, root *os.Root, names []string) (Tree,
 		if err != nil || !info.Mode().IsRegular() {
 			return Tree{}, false, nil
 		}
-		if _, scanned := tree.Files[name]; !scanned {
-			file, err := scanner.file(ctx, name)
-			if err != nil {
-				return Tree{}, false, err
-			}
-			tree.Files[name] = file
+		if !seen[name] {
+			selected = append(selected, name)
+			seen[name] = true
 		}
 	}
-	return tree, true, nil
+	tree, err := scanFiles(ctx, root, Empty(), selected)
+	return tree, err == nil, err
 }
 
 func Equal(left, right Tree) bool {
@@ -139,7 +193,7 @@ func Equal(left, right Tree) bool {
 
 // Create writes a legacy patch directory. Directory and file order is stable.
 func (h *History) Create(ctx context.Context, stage string, root *os.Root, before, after Tree) error {
-	return h.CreateFrom(ctx, stage, before, after, func(name string, out io.Writer) error {
+	return h.CreateFromConcurrent(ctx, stage, before, after, func(name string, out io.Writer) error {
 		in, err := root.Open(filepath.FromSlash(name))
 		if err != nil {
 			return err
@@ -153,6 +207,16 @@ func (h *History) Create(ctx context.Context, stage string, root *os.Root, befor
 // CreateFrom writes a patch from a snapshot reader, which may be the worktree
 // or a saved index. Readers are called only for added or modified files.
 func (h *History) CreateFrom(ctx context.Context, stage string, before, after Tree, read func(string, io.Writer) error) error {
+	return h.createFrom(ctx, stage, before, after, read, 1)
+}
+
+// CreateFromConcurrent allows independent snapshot reads to run in parallel.
+// The reader must be safe to call concurrently for different files.
+func (h *History) CreateFromConcurrent(ctx context.Context, stage string, before, after Tree, read func(string, io.Writer) error) error {
+	return h.createFrom(ctx, stage, before, after, read, min(runtime.GOMAXPROCS(0), 4))
+}
+
+func (h *History) createFrom(ctx context.Context, stage string, before, after Tree, read func(string, io.Writer) error, workers int) error {
 	dir := filepath.Join(stage, "changes")
 	if err := os.Mkdir(dir, 0700); err != nil {
 		return err
@@ -178,14 +242,21 @@ func (h *History) CreateFrom(ctx context.Context, stage string, before, after Tr
 		m.Folders = append(m.Folders, folderChange{"+", name})
 	}
 	var removedFiles, changedFiles []string
-	for name := range before.Files {
-		if _, exists := after.Files[name]; !exists {
-			removedFiles = append(removedFiles, name)
+	remaining := len(before.Files)
+	for name, file := range after.Files {
+		old, exists := before.Files[name]
+		if exists {
+			remaining--
+		}
+		if !exists || old.Hash != file.Hash {
+			changedFiles = append(changedFiles, name)
 		}
 	}
-	for name, file := range after.Files {
-		if old, exists := before.Files[name]; !exists || old.Hash != file.Hash {
-			changedFiles = append(changedFiles, name)
+	if remaining != 0 {
+		for name := range before.Files {
+			if _, exists := after.Files[name]; !exists {
+				removedFiles = append(removedFiles, name)
+			}
 		}
 	}
 	slices.Sort(removedFiles)
@@ -202,57 +273,112 @@ func (h *History) CreateFrom(ctx context.Context, stage string, before, after Tr
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	for _, name := range changedFiles {
-		if err := ctx.Err(); err != nil {
-			return err
+	// Duplicate full payloads may differ in newline convention. Preserve the
+	// last sorted file's bytes, but still verify every source against its scan.
+	owners := make(map[string]int)
+	for i, name := range changedFiles {
+		if _, exists := before.Files[name]; !exists || !IsText(name) {
+			owners[payloadName(after.Files[name].Hash, path.Base(name))] = i
 		}
-		file := after.Files[name]
-		old, exists := before.Files[name]
-		folder, base := split(name)
-		key := file.Hash
-		change := fileChange{Sign: "+", NewName: &base, Hash: &key}
-		if exists {
-			change.Sign, change.OldName = "?", &base
-		}
-		if exists && IsText(name) {
-			previous, err := h.Text(ctx, old)
-			if err != nil {
-				return err
-			}
-			var next strings.Builder
-			if err := readVerifiedText(name, file.Hash, &next, read, true); err != nil {
-				return err
-			}
-			delta := makeDelta(normalizeText(previous), next.String())
-			// Two files can reach the same content through different deltas.
-			// Keep this persisted key namespace stable for existing patch data.
-			sum := sha256.Sum256([]byte("decommit-text-delta\x00" + delta))
-			key = hex.EncodeToString(sum[:])
-			change.ContentHash = file.Hash
-			if err := os.WriteFile(filepath.Join(dir, payloadName(key, base)), []byte(delta), 0600); err != nil {
-				return err
-			}
-		} else {
-			out, err := os.Create(filepath.Join(dir, payloadName(key, base)))
-			if err != nil {
-				return err
-			}
-			readErr := readVerified(name, file.Hash, out, read)
-			closeErr := out.Close()
-			if readErr != nil {
-				return readErr
-			}
-			if closeErr != nil {
-				return closeErr
-			}
-		}
-		m.Files[folder] = append(m.Files[folder], change)
 	}
-	data, err := json.MarshalIndent(m, "", "  ")
+	changes := make([]fileChange, len(changedFiles))
+	var next atomic.Uint64
+	var group sync.WaitGroup
+	var failed sync.Once
+	var failure error
+	work, cancel := context.WithCancel(ctx)
+	defer cancel()
+	writeFiles := func() {
+		for work.Err() == nil {
+			i := int(next.Add(1) - 1)
+			if i >= len(changedFiles) {
+				return
+			}
+			name := changedFiles[i]
+			old, exists := before.Files[name]
+			change, err := h.writeChange(work, dir, name, old, after.Files[name], exists, i, owners, read)
+			if err != nil {
+				failed.Do(func() { failure = fmt.Errorf("create patch for %s: %w", name, err); cancel() })
+				return
+			}
+			changes[i] = change
+		}
+	}
+	for worker := 1; worker < min(len(changedFiles), workers); worker++ {
+		group.Go(writeFiles)
+	}
+	writeFiles()
+	group.Wait()
+	if failure != nil {
+		return failure
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	for i, name := range changedFiles {
+		folder, _ := split(name)
+		m.Files[folder] = append(m.Files[folder], changes[i])
+	}
+	data, err := json.Marshal(m)
 	if err != nil {
 		return err
 	}
+	if len(data) > maxPatchManifestBytes {
+		return errors.New("patch manifest exceeds size limit")
+	}
 	return os.WriteFile(filepath.Join(stage, "patch_json.json"), data, 0600)
+}
+
+func (h *History) writeChange(ctx context.Context, dir, name string, old, file File, exists bool, index int, owners map[string]int, read func(string, io.Writer) error) (fileChange, error) {
+	base := path.Base(name)
+	key := file.Hash
+	change := fileChange{Sign: "+", NewName: &base, Hash: &key}
+	if exists {
+		change.Sign, change.OldName = "?", &base
+	}
+	if !exists || !IsText(name) {
+		payload := payloadName(key, base)
+		if owners[payload] != index {
+			return change, readVerified(name, file.Hash, io.Discard, read)
+		}
+		out, err := os.Create(filepath.Join(dir, payload))
+		if err != nil {
+			return change, err
+		}
+		return change, errors.Join(readVerified(name, file.Hash, out, read), out.Close())
+	}
+	previous, err := h.Text(ctx, old)
+	if err != nil {
+		return change, err
+	}
+	var next strings.Builder
+	next.Grow(min(len(previous), 1<<20))
+	if err := readVerifiedText(name, file.Hash, &next, read, true); err != nil {
+		return change, err
+	}
+	delta := makeDelta(normalizeText(previous), next.String())
+	if len(delta) > maxPatchPayloadBytes {
+		return change, errors.New("text patch exceeds payload size limit")
+	}
+	digest := sha256.New()
+	_, _ = digest.Write([]byte("decommit-text-delta\x00"))
+	_, _ = digest.Write([]byte(delta))
+	var sum [sha256.Size]byte
+	key = hex.EncodeToString(digest.Sum(sum[:0]))
+	change.ContentHash = file.Hash
+	if _, exists := owners[payloadName(key, base)]; exists {
+		return change, errors.New("conflicting full and delta payloads")
+	}
+	// Equal deltas share a payload. Only the first writer owns the file.
+	out, err := os.OpenFile(filepath.Join(dir, payloadName(key, base)), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if errors.Is(err, fs.ErrExist) {
+		return change, nil
+	}
+	if err != nil {
+		return change, err
+	}
+	_, err = out.WriteString(delta)
+	return change, errors.Join(err, out.Close())
 }
 
 // Verify payloads against the scan so an edit racing with staging cannot
@@ -282,31 +408,40 @@ func split(name string) (string, string) {
 
 // Changed returns paths whose kind or contents differ.
 func Changed(before, after Tree) []string {
-	changed := map[string]bool{}
-	for name := range before.Folders {
-		if _, ok := after.Folders[name]; !ok {
-			changed[name] = true
-		}
-	}
+	result := []string{}
+	remainingFolders := len(before.Folders)
 	for name := range after.Folders {
-		if _, ok := before.Folders[name]; !ok {
-			changed[name] = true
+		if _, ok := before.Folders[name]; ok {
+			remainingFolders--
+		} else {
+			result = append(result, name)
 		}
 	}
-	for name, file := range before.Files {
-		if other, ok := after.Files[name]; !ok || other.Hash != file.Hash {
-			changed[name] = true
+	if remainingFolders != 0 {
+		for name := range before.Folders {
+			if _, ok := after.Folders[name]; !ok {
+				result = append(result, name)
+			}
 		}
 	}
-	for name := range after.Files {
-		if _, ok := before.Files[name]; !ok {
-			changed[name] = true
+	remainingFiles := len(before.Files)
+	for name, file := range after.Files {
+		old, ok := before.Files[name]
+		if ok {
+			remainingFiles--
+		}
+		if !ok || old.Hash != file.Hash {
+			result = append(result, name)
 		}
 	}
-	result := make([]string, 0, len(changed))
-	for name := range changed {
-		result = append(result, name)
+	if remainingFiles != 0 {
+		for name := range before.Files {
+			if _, ok := after.Files[name]; !ok {
+				result = append(result, name)
+			}
+		}
 	}
 	slices.Sort(result)
-	return result
+	// A file-to-directory replacement contributes the same path twice.
+	return slices.Compact(result)
 }
